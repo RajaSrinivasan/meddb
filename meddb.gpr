@@ -9,7 +9,9 @@ aggregate project Meddb is
       "tools/meddb-csv/meddb_csv.gpr",
       "tools/meddb-eeglab/meddb_eeglab.gpr",
       "tools/meddb-xdf/meddb_xdf.gpr",
+      "tools/meddb-acq/meddb_acq.gpr",
       "tests/test_common.gpr",
       "tests/test_csv.gpr",
-      "tests/test_xdf.gpr");
+      "tests/test_xdf.gpr",
+      "tests/test_acq.gpr");
 end Meddb;

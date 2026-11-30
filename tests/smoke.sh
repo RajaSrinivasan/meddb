@@ -7,6 +7,7 @@ cd "$ROOT"
 "$ROOT/bin/test_common"
 "$ROOT/bin/test_csv"
 "$ROOT/bin/test_xdf"
+"$ROOT/bin/test_acq"
 
 run_wfdb() {
   local out
@@ -187,6 +188,34 @@ if [[ -f data/xdf/labstreaminglayer.xdf ]]; then
   grep -q "name=Muse type=EEG channels=5 format=float32 nominal_srate=256 samples=72456 " <<<"$out"
   grep -q "name=OpenSignals type=98:D3:71:FD:72:BF channels=5 format=float32 nominal_srate=1000 samples=283040 " <<<"$out"
   grep -q "label=Muse EEG/TP9 units=uV fs=256" <<<"$out"
+fi
+
+# AcqKnowledge (#12): committed synthetic fixtures (tests/fixtures/make_acq.py).
+for f in tests/fixtures/synthetic-v3.acq tests/fixtures/synthetic-v4.acq; do
+  out="$("$ROOT/bin/meddb-acq" "$f" --full)"
+  grep -q "format: acqknowledge" <<<"$out"
+  grep -q "label=Flow units=L/s fs=250 n=250" <<<"$out"
+  grep -q "^sample: Pressure=-51 Flow=0 Count=0" <<<"$out"
+  grep -q "label=Mid" <<<"$out"
+done
+
+# Acceptance for #12: channel count, names, rates, sample counts, markers.
+for f in physio-3.8.1.acq physio-4.4.0-c.acq physio-5.0.1.acq physio-3.8.1-c.acq; do
+  if [[ -f "data/acq/$f" ]]; then
+    out="$("$ROOT/bin/meddb-acq" "data/acq/$f")"
+    grep -q "channels: 4" <<<"$out"
+    grep -q "label=EKG - ERS100C units=mV fs=1000 n=61893 .*loaded=30000" <<<"$out"
+    grep -q "label=RESP - RSP100C units=Volts fs=3.906250 n=241" <<<"$out"
+    test "$(awk '/^annotations:/{print $2}' <<<"$out")" -eq 10
+    grep -q "label=Breathe In" <<<"$out"
+    grep -q "^sample: EDA filtered, differentiated=-100.896437 EKG - ERS100C=0.349365 RESP - RSP100C=0.082397 EDA - GSR100C=3.395081" <<<"$out"
+  fi
+done
+if [[ -f data/acq/acqnowledge.acq ]]; then
+  out="$("$ROOT/bin/meddb-acq" data/acq/acqnowledge.acq --duration 1)"
+  grep -q "channels: 6" <<<"$out"
+  grep -q "label=ECG A, X, ECG2-R units=mV fs=4000 n=5864890 .*loaded=4000" <<<"$out"
+  grep -q "label=Segment 1" <<<"$out"
 fi
 
 echo "smoke checks passed"

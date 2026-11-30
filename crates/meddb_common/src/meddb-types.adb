@@ -107,6 +107,15 @@ package body Meddb.Types is
       then
          return Trim (Long_Long_Integer'Image (Long_Long_Integer (X)));
       end if;
+      if X > Long_Float'Last then
+         return "Inf";
+      elsif X < Long_Float'First then
+         return "-Inf";
+      elsif abs X >= 1.0e15 then
+         --  fixed notation would overflow the buffer for large exponents
+         FIO.Put (Buf, X, Aft => Aft, Exp => 3);
+         return Trim (Buf);
+      end if;
       FIO.Put (Buf, X, Aft => Aft, Exp => 0);
       return Trim (Buf);
    end Format_Number;

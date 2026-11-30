@@ -168,10 +168,22 @@ procedure Test_Common is
       Check (not Load, "fast signals stay unloaded by default");
    end Test_Window;
 
+   procedure Test_Format is
+      use Meddb.Types;
+      Big : constant String := Format_Number (-1.0550701592990848E+306);
+   begin
+      Check (Format_Number (2.5) = "2.500000", "format plain");
+      Check (Format_Number (3.0) = "3", "format integer");
+      Check (Big'Length > 4 and then Big (Big'Last - 4 .. Big'Last) = "E+306"
+             and then Big (Big'First) = '-', "format huge value: " & Big);
+      Check (To_Float (Big) < -1.0E+305, "huge value round-trips");
+   end Test_Format;
+
 begin
    Test_Export;
    Test_Hea;
    Test_Window;
+   Test_Format;
    if Failures > 0 then
       Put_Line ("failures:" & Natural'Image (Failures));
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);

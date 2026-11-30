@@ -37,3 +37,5 @@ data/**/*.set
 data/**/*.fdt
 data/**/*.xdf
 data/**/*.acq
+data/**/*.fif
+data/**/*.fif.gz

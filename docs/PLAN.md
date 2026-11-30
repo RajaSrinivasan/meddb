@@ -35,7 +35,8 @@ Suggested order remains #16, then #12 and #13, then #15, then #14.
 Status (29 Nov 2026, America/New_York): #16 CSV and #15 EEGLAB are done in
 Phase 4 PR 2 (`meddb-csv`, `meddb-eeglab`, `plot_csv.jl`, `plot_eeglab.jl`).
 #13 XDF is done in Phase 4 PR 3 (`meddb-xdf`, `plot_xdf.jl`). #12 AcqKnowledge
-is done in Phase 4 PR 4 (`meddb-acq`, `plot_acq.jl`). #14 is open.
+is done in Phase 4 PR 4 (`meddb-acq`, `plot_acq.jl`). #14 FIF is done in
+Phase 4 PR 5 (`meddb-fif`, `plot_fif.jl`).
 
 ## Julia plot gaps (existing formats)
 

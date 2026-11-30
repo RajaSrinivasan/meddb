@@ -301,6 +301,13 @@ package body Meddb.Export is
                  (Json,
                   "      ""exported"": " &
                     (if Ch.Loaded then "true" else "false") & ",");
+               if Ch.Kind /= "" then
+                  Ada.Text_IO.Put_Line
+                    (Json, "      ""type"": """ & Json_Escape (To_String (Ch.Kind)) & """,");
+               end if;
+               if Ch.Hidden then
+                  Ada.Text_IO.Put_Line (Json, "      ""hidden"": true,");
+               end if;
                Ada.Text_IO.Put
                  (Json,
                   "      ""note"": """ & Json_Escape (To_String (Ch.Note)) & """");

@@ -41,6 +41,7 @@ jobs:
           ./bin/test_csv
           ./bin/test_xdf
           ./bin/test_acq
+          ./bin/test_fif
           julia --project=julia julia/test/runtests.jl
           julia --project=julia julia/scripts/plot_synthetic.jl /tmp/synthetic.html
           test -s /tmp/synthetic.html
@@ -59,6 +60,7 @@ jobs:
           ./scripts/download_eeglab.sh
           ./scripts/download_xdf.sh
           ./scripts/download_acq.sh
+          ./scripts/download_fif.sh
           ./tests/smoke.sh
           julia --project=julia julia/scripts/plot_wfdb.jl data/wfdb/mitdb/100 /tmp/mitdb100.html
           julia --project=julia julia/scripts/plot_edf.jl data/edf/sleep-edfx/SC4001E0-PSG.edf /tmp/psg.html
@@ -74,7 +76,10 @@ jobs:
           julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf /tmp/xdf_nk.html
           julia --project=julia julia/scripts/plot_acq.jl data/acq/physio-4.4.0-c.acq /tmp/acq_physio.html
           julia --project=julia julia/scripts/plot_acq.jl data/acq/acqnowledge.acq /tmp/acq_nk.html --duration 20
-          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html /tmp/xdf_minimal.html /tmp/xdf_nk.html /tmp/acq_physio.html /tmp/acq_nk.html; do
+          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif /tmp/fif_test_raw.html
+          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif.gz /tmp/fif_test_raw_gz.html --duration 2
+          julia --project=julia julia/scripts/plot_fif.jl data/fif/eeg_resting_8min_300hz.fif /tmp/fif_nk.html
+          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html /tmp/xdf_minimal.html /tmp/xdf_nk.html /tmp/acq_physio.html /tmp/acq_nk.html /tmp/fif_test_raw.html /tmp/fif_test_raw_gz.html /tmp/fif_nk.html; do
             test -s "$f"
             grep -q "Plotly.newPlot" "$f"
           done
@@ -105,6 +110,19 @@ jobs:
           grep -q '"label":"Breathe In"' /tmp/acq_physio.html
           grep -q '"name":"ECG A, X, ECG2-R"' /tmp/acq_nk.html
           grep -q '"label":"Segment 1"' /tmp/acq_nk.html
+          # FIF: EEG-first stacked view; MEG and stim embedded but hidden until
+          # toggled on (type buttons); stim events and MNE annotations overlaid
+          grep -q '"name":"EEG 001"' /tmp/fif_test_raw.html
+          grep -q '"kind":"eeg"' /tmp/fif_test_raw.html
+          grep -q '"kind":"grad"' /tmp/fif_test_raw.html
+          grep -q '"kind":"stim"' /tmp/fif_test_raw.html
+          grep -q '"hidden":true' /tmp/fif_test_raw.html
+          grep -q 'function refreshStack' /tmp/fif_test_raw.html
+          grep -q '"name":"EEG 001"' /tmp/fif_test_raw_gz.html
+          grep -q '"name":"FP1"' /tmp/fif_nk.html
+          grep -q '"description":"stim event, sample' /tmp/fif_test_raw.html
+          grep -q '"label":"Sync(1)"' /tmp/fif_nk.html
+          if grep -q '"hidden":true' /tmp/fif_nk.html; then echo "EEG-only file has hidden channels"; exit 1; fi
 
       - name: EEGLAB fixtures regenerate with this matio
         run: |

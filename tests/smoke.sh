@@ -8,6 +8,7 @@ cd "$ROOT"
 "$ROOT/bin/test_csv"
 "$ROOT/bin/test_xdf"
 "$ROOT/bin/test_acq"
+"$ROOT/bin/test_fif"
 
 run_wfdb() {
   local out
@@ -216,6 +217,43 @@ if [[ -f data/acq/acqnowledge.acq ]]; then
   grep -q "channels: 6" <<<"$out"
   grep -q "label=ECG A, X, ECG2-R units=mV fs=4000 n=5864890 .*loaded=4000" <<<"$out"
   grep -q "label=Segment 1" <<<"$out"
+fi
+
+# FIF (#14): committed synthetic fixtures (tests/fixtures/make_fif.py): four
+# buffer types and a skip, gzip, and a split pair.
+for f in synthetic_raw.fif synthetic_raw.fif.gz synthetic_split_raw.fif; do
+  out="$("$ROOT/bin/meddb-fif" "tests/fixtures/fif/$f" --full)"
+  grep -q "format: fif" <<<"$out"
+  grep -q "label=EEG Fp1-REF-long units=uV fs=100 n=100 .*type=eeg" <<<"$out"
+  grep -q "label=MEG 0111 units=fT fs=100 .*type=mag hidden" <<<"$out"
+  grep -q "label=STI 014 units= fs=100 .*type=stim hidden" <<<"$out"
+  grep -q "^sample: EEG 001=-6.000000 EEG Fp1-REF-long=0 MEG 0111=100.000000" <<<"$out"
+  grep -q "onset_s=0.700000 duration_s=0 label=3 " <<<"$out"
+done
+grep -q "split recording read from 2 files" <<<"$out"
+
+# Acceptance for #14: channel count, rate and duration; the .fif.gz gives the
+# same header and window; MEG and stim start hidden next to EEG.
+if [[ -f data/fif/test_raw.fif ]]; then
+  out="$("$ROOT/bin/meddb-fif" data/fif/test_raw.fif --duration 1)"
+  grep -q "channels: 376" <<<"$out"
+  grep -q "duration_s: 23.975426" <<<"$out"
+  grep -q "label=EEG 001 units=uV fs=600.614990 n=14400 .*type=eeg loaded=601" <<<"$out"
+  grep -q "label=MEG 0113 units=fT/cm fs=600.614990 .*type=grad hidden" <<<"$out"
+  grep -q "^sample: MEG 0113=96.435548 MEG 0112=-48.217774" <<<"$out"
+  grep -q "EEG 001=11.398926" <<<"$out"
+  test "$(awk '/^annotations:/{print $2}' <<<"$out")" -eq 31
+  if [[ -f data/fif/test_raw.fif.gz ]]; then
+    gz="$("$ROOT/bin/meddb-fif" data/fif/test_raw.fif.gz --duration 1)"
+    diff <(grep -v '^source:\|^record:' <<<"$out") <(grep -v '^source:\|^record:' <<<"$gz")
+  fi
+fi
+if [[ -f data/fif/eeg_resting_8min_300hz.fif ]]; then
+  out="$("$ROOT/bin/meddb-fif" data/fif/eeg_resting_8min_300hz.fif --duration 1)"
+  grep -q "channels: 127" <<<"$out"
+  grep -q "duration_s: 480" <<<"$out"
+  grep -q "label=FP1 units=uV fs=300 n=144000 .*type=eeg loaded=300" <<<"$out"
+  grep -q "onset_s=0.000667 duration_s=0 label=Sync(1)" <<<"$out"
 fi
 
 echo "smoke checks passed"

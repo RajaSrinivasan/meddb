@@ -21,7 +21,8 @@ function write_export(dir)
              "n_samples_in_file": 8, "n_samples_exported": 4, "exported": true, "note": ""},
             {"index": 2, "label": "slow", "column": "slow", "units": "uV", "sampling_rate_hz": 2,
              "gain": 0, "baseline": 0, "physical_min": 0, "physical_max": 0,
-             "n_samples_in_file": 4, "n_samples_exported": 2, "exported": true, "note": ""},
+             "n_samples_in_file": 4, "n_samples_exported": 2, "exported": true,
+             "type": "stim", "hidden": true, "note": ""},
             {"index": 3, "label": "PCG", "column": "PCG", "units": "", "sampling_rate_hz": 44100,
              "gain": 0, "baseline": 0, "physical_min": 0, "physical_max": 0,
              "n_samples_in_file": 88200, "n_samples_exported": 0, "exported": false,
@@ -72,6 +73,11 @@ end
             @test slow.y == [10.0, 20.0]
             @test rec.time == [1.0, 1.25, 1.5, 1.75]
         end
+        @testset "channel type and hidden flag" begin
+            fast, slow = rec.channels
+            @test fast.kind == "" && !fast.hidden
+            @test slow.kind == "stim" && slow.hidden
+        end
         @testset "not-loaded channels are reported" begin
             @test length(rec.not_loaded) == 1
             @test occursin("PCG", rec.not_loaded[1])
@@ -93,6 +99,9 @@ end
             @test occursin("\"beat\"", html)
             @test occursin("function drawPaper", html)
             @test occursin("\"layout\":\"stacked\"", html)
+            @test occursin("\"hidden\":true", html)
+            @test occursin("\"kind\":\"stim\"", html)
+            @test occursin("function refreshStack", html)
             @test_throws ErrorException plot_recording(rec; outfile=out, layout=:bogus)
         end
     end
@@ -102,6 +111,7 @@ end
         @test isempty(rec.not_loaded)
         @test isempty(rec.beat)
         @test all(isempty(ch.t) for ch in rec.channels)
+        @test all(ch.kind == "" && !ch.hidden for ch in rec.channels)
     end
 
     @testset "parse_plot_args --layout" begin

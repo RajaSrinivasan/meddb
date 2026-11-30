@@ -169,6 +169,8 @@ package body Meddb.Csv is
       Data    : Types.Sample_Vectors.Vector;
       Keep    : Boolean := True;
       Note    : Unbounded_String;
+      Kind    : Unbounded_String;
+      Hidden  : Boolean := False;
    end record;
 
    package Column_Vectors is new Ada.Containers.Vectors (Positive, Column);
@@ -255,6 +257,8 @@ package body Meddb.Csv is
                Ch.Sampling_Rate := C.Rate;
                Ch.Samples_In_File := Long_Long_Integer (C.Data.Length);
                Ch.Note := C.Note;
+               Ch.Kind := C.Kind;
+               Ch.Hidden := C.Hidden;
                Types.Add_Channel (Rec, Ch);
                Types.Decide_Load
                  (Long_Float (C.Data.Length) / C.Rate, C.Rate, Req, Load, Span);
@@ -362,6 +366,9 @@ package body Meddb.Csv is
                C.Units := To_Unbounded_String (Json.Text_Or (Doc, Ch, "units"));
                C.Rate := Json.Number_Or (Doc, Ch, "sampling_rate_hz", Ref_Hz);
                C.Note := To_Unbounded_String (Json.Text_Or (Doc, Ch, "note"));
+               C.Kind := To_Unbounded_String (Json.Text_Or (Doc, Ch, "type"));
+               C.Hidden := Json.Has (Doc, Ch, "hidden")
+                 and then Json.Bool (Doc, Json.Member (Doc, Ch, "hidden"));
                if Json.Has (Doc, Ch, "exported")
                  and then not Json.Bool (Doc, Json.Member (Doc, Ch, "exported"))
                then
@@ -446,6 +453,8 @@ package body Meddb.Csv is
                Ch.Units := C.Units;
                Ch.Sampling_Rate := C.Rate;
                Ch.Note := C.Note;
+               Ch.Kind := C.Kind;
+               Ch.Hidden := C.Hidden;
                Types.Add_Channel (Rec, Ch);
             end;
          end loop;

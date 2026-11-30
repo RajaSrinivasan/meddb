@@ -24,8 +24,9 @@ Algorithms live in the sibling library [medalg](https://github.com/RajaSrinivasa
 | `crates/meddb_eeglab` | EEGLAB `.set` (struct read with `libmatio`) and `.fdt` (float32, read in Ada) |
 | `crates/meddb_xdf` | XDF (Lab Streaming Layer) reader: chunk layout, stream-header XML, clock-offset correction and de-jittering. Pure Ada |
 | `crates/meddb_acq` | BIOPAC AcqKnowledge `.acq` reader (revisions 2.x to 5.x, both byte orders, compressed or not), after bioread's format notes. Pure Ada plus `meddb_zlib` |
-| `crates/meddb_zlib` | Thin binding to the system zlib (`uncompress`) |
-| `tools/meddb-*` | CLIs: `meddb-wfdb`, `meddb-edf`, `meddb-mat`, `meddb-hdf5`, `meddb-scp`, `meddb-aecg`, `meddb-csv`, `meddb-eeglab`, `meddb-xdf`, `meddb-acq` |
+| `crates/meddb_fif` | FIF (Neuromag / MNE) continuous raw reader, `.fif` and `.fif.gz`, split files. Pure Ada plus `meddb_zlib` |
+| `crates/meddb_zlib` | Thin binding to the system zlib (`uncompress`, gzip file reads) |
+| `tools/meddb-*` | CLIs: `meddb-wfdb`, `meddb-edf`, `meddb-mat`, `meddb-hdf5`, `meddb-scp`, `meddb-aecg`, `meddb-csv`, `meddb-eeglab`, `meddb-xdf`, `meddb-acq`, `meddb-fif` |
 | `julia/` | `MeddbPlots` HTML plotter. Planned algorithm overlays: `julia/overlays/` |
 | `docs/PLAN.md` | Remaining meddb work: Phase 4, plot gaps, medalg integration, CI |
 | `scripts/download_*.sh` | Pinned sample downloads and SHA-256 checks |
@@ -59,6 +60,7 @@ Binaries land in `bin/`.
 ./scripts/download_eeglab.sh
 ./scripts/download_xdf.sh
 ./scripts/download_acq.sh
+./scripts/download_fif.sh
 
 bin/meddb-wfdb data/wfdb/mitdb/100 --duration 30 --export /tmp/mitdb100
 julia --project=julia -e 'using Pkg; Pkg.instantiate()'
@@ -73,6 +75,7 @@ julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.t
 julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set out/eeglab.html
 julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf out/lsl.html
 julia --project=julia julia/scripts/plot_acq.jl data/acq/physio-4.4.0-c.acq out/acq.html
+julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif out/fif.html
 julia --project=julia julia/scripts/plot_synthetic.jl out/synthetic.html
 ```
 
@@ -88,6 +91,8 @@ julia --project=julia julia/scripts/plot_synthetic.jl out/synthetic.html
 
 `meddb-acq` reads BIOPAC AcqKnowledge files. There is no public specification; the reader follows the header tables of [bioread](https://github.com/uwmadison-chm/bioread) (MIT) and gives the same values as bioread on its whole physio test set (AcqKnowledge 3.8.1 to 5.0.1, plain and compressed) and on the NeuroKit2 example. It handles little- and big-endian (old Mac) files, interleaved uncompressed data and zlib-compressed per-channel data. Each channel keeps its own rate (base rate / divider), so one file can mix 2000, 1000 and 3.9 Hz channels; a window starts on a sample that all loaded channels share, at or just before `--start`, and still reaches the requested end. int16 channels are scaled with the header's scale and offset; float channels are used as stored. Event markers become annotations (sample index / base rate), with the marker's channel and type code when the file has them. Markers whose index lies outside the recording are counted in a comment instead of drawn (the bioread `physio-5.0.1-c.acq` file stores its marker indices shifted by −34304 samples). libbiosig was tried first, as #12 asks: libbiosig 3.9.0 (Debian package) rejects every bioread test file ("invalid channel type" for 3.8.1, "format not supported" for 4.x and 5.x), so the reader does not use it.
 
+`meddb-fif` reads FIF continuous raw files (Neuromag / Elekta / MEGIN acquisitions and files saved by MNE-Python), plain or gzip-compressed, without Python. It walks the FIFF tag chain and block structure as MNE-Python's `mne/_fiff` does. Data buffers may be stored as short, int, float, double or dau_pack16; each value is calibrated as raw × cal × range, as in MNE, and shown in display units: volts as µV, tesla as fT and T/m as fT/cm (stim channels as stored). A `FIFF_DATA_SKIP` before the first buffer moves the first sample; a later one leaves a gap that is NaN here (MNE fills it with zeros) and is marked with MNE's `BAD_ACQ_SKIP` annotation. Files that MNE split at 2 GB are followed through their `FIFFB_REF` next-file blocks (the next file name stored in the block, else MNE's `name-1.fif`, `name-2.fif` numbering); a missing part is reported and the parts present are read. Channel names come from the extended channel info when they are longer than 15 characters. Each channel carries its type (eeg, grad, mag, stim, eog, ecg, ...), bad channels are listed, MNE annotations are read, and events are found on the stim channel (`STI101`, else `STI 014`) with `mne.find_events` defaults and shown as annotations labelled with the trigger value. Times count from the first sample, and the start time is the measurement date plus `first_samp`. SSP projectors stored in the file are counted, not applied, as `mne.io.read_raw_fif` does by default. Evoked, epochs and other processed FIF files are rejected with a message. When a file has EEG channels, MEG and stim channels are exported with `"hidden": true`, so the plot starts with the EEG and they can be switched on.
+
 `plot_edf.jl` pairs `SC4001E0-PSG.edf` with `SC4001EC-Hypnogram.edf` when that file sits beside it. Open the HTML file in a browser: drag to pan, scroll to zoom, use the channel checkboxes and the overview strip. Long series are min/max decimated until the visible window is short enough to draw every embedded sample.
 
 Issue #2 also mentions one MIMIC-IV-ECG record. That dataset has no single pinned path in the issue, so the WFDB download script stays with MIT-BIH record 100 and PTB-XL `00001_hr`.
@@ -99,4 +104,4 @@ Issue #2 also mentions one MIMIC-IV-ECG record. That dataset has no single pinne
 ./tests/smoke.sh
 ```
 
-`test_common` checks CSV/JSON export, `.hea` parsing, and the default sample window. `test_csv` checks the JSON reader, number parsing and each `meddb-csv` mode, including a mixed-rate export round trip. `test_xdf` checks the XML reader and `meddb-xdf` on the synthetic XDF fixture: values, clock correction, windows, and truncated or damaged files. `test_acq` checks `meddb-acq` on two synthetic AcqKnowledge files (one little-endian uncompressed, one big-endian compressed; all values, rates, markers, windows, damaged copies) and, when downloaded, against bioread's values for five physio files. `tests/smoke.sh` runs those checks, the committed BDF, EEGLAB and XDF fixtures, and, when the sample files are present, each CLI, including a Hannover SCP-ECG record, `test.scp`, the HL7 aECG example, the NeuroKit and OpenSignals tables, an MIT-BIH export round trip, the EEGLAB tutorial dataset, the XDF example files, and the AcqKnowledge files named in #12.
+`test_common` checks CSV/JSON export, `.hea` parsing, and the default sample window. `test_csv` checks the JSON reader, number parsing and each `meddb-csv` mode, including a mixed-rate export round trip. `test_xdf` checks the XML reader and `meddb-xdf` on the synthetic XDF fixture: values, clock correction, windows, and truncated or damaged files. `test_acq` checks `meddb-acq` on two synthetic AcqKnowledge files (one little-endian uncompressed, one big-endian compressed; all values, rates, markers, windows, damaged copies) and, when downloaded, against bioread's values for five physio files. `test_fif` checks `meddb-fif` on synthetic FIF files (all four buffer types, a skip, annotations with and without `orig_time`, gzip, a split pair, a missing part, truncated and non-FIF files) and, when downloaded, against MNE-Python's values for `test_raw.fif`, `test_raw.fif.gz` and the NeuroKit2 resting EEG. `tests/smoke.sh` runs those checks, the committed BDF, EEGLAB and XDF fixtures, and, when the sample files are present, each CLI, including a Hannover SCP-ECG record, `test.scp`, the HL7 aECG example, the NeuroKit and OpenSignals tables, an MIT-BIH export round trip, the EEGLAB tutorial dataset, the XDF example files, the AcqKnowledge files named in #12, and the FIF files named in #14.

@@ -1,0 +1,13 @@
+name = "meddb_csv"
+description = "Pure Ada reader for CSV / text waveforms, meddb exports and OpenSignals"
+version = "0.1.0-dev"
+licenses = "MIT"
+authors = ["RajaSrinivasan"]
+maintainers = ["RajaSrinivasan <11705140+RajaSrinivasan@users.noreply.github.com>"]
+tags = ["csv", "opensignals", "bitalino", "neurokit"]
+
+[[depends-on]]
+meddb_common = "*"
+
+[[pins]]
+meddb_common = { path = "../meddb_common" }

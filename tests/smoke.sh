@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 "$ROOT/bin/test_common"
+"$ROOT/bin/test_csv"
 
 run_wfdb() {
   local out
@@ -101,6 +102,61 @@ if [[ -f data/aecg/Example-aECG.xml ]]; then
   grep -q '"representative_beat": {' "$tmp/aecg.json"
   grep -q '"samples": \[10,10,5,7.500000,' "$tmp/aecg.json"
   rm -rf "$tmp"
+fi
+
+# CSV / TSV / OpenSignals (#16).
+if [[ -f data/csv/neurokit/ecg_1000hz.csv ]]; then
+  out="$("$ROOT/bin/meddb-csv" data/csv/neurokit/ecg_1000hz.csv --rate 1000 --duration 1)"
+  grep -q "format: csv" <<<"$out"
+  grep -q "channels: 1" <<<"$out"
+  grep -q "label=ECG units= fs=1000 n=50000" <<<"$out"
+  out="$("$ROOT/bin/meddb-csv" data/csv/neurokit/bio_eventrelated_100hz.csv --rate 100 --duration 1)"
+  grep -q "channels: 4" <<<"$out"
+  grep -q "label=EDA units= fs=100 n=15000" <<<"$out"
+  if "$ROOT/bin/meddb-csv" data/csv/neurokit/eog_100hz.csv >/dev/null 2>&1; then
+    echo "meddb-csv accepted a bare table without --rate" >&2
+    exit 1
+  fi
+fi
+
+if [[ -f data/csv/opensignals/SampleECG.txt ]]; then
+  out="$("$ROOT/bin/meddb-csv" data/csv/opensignals/SampleECG.txt --duration 1)"
+  grep -q "format: opensignals" <<<"$out"
+  grep -q "label=A2 units=ADC 10-bit fs=1000 n=22350" <<<"$out"
+fi
+
+# meddb export -> meddb-csv round trip: same metadata, same sample rows.
+if [[ -f data/wfdb/mitdb/100.hea ]]; then
+  tmp="$(mktemp -d)"
+  a="$("$ROOT/bin/meddb-wfdb" data/wfdb/mitdb/100 --duration 2 --export "$tmp/rt")"
+  b="$("$ROOT/bin/meddb-csv" "$tmp/rt.csv" --duration 2)"
+  diff <(grep '^sample:' <<<"$a") <(grep '^sample:' <<<"$b")
+  grep -q "label=MLII units=mV fs=360" <<<"$b"
+  test "$(awk '/^annotations:/{print $2}' <<<"$b")" -gt 0
+  rm -rf "$tmp"
+fi
+
+# EEGLAB (#15): committed fixtures (tests/fixtures/make_eeglab.c).
+out="$("$ROOT/bin/meddb-eeglab" tests/fixtures/eeglab/tiny_inline.set --full)"
+grep -q "format: eeglab" <<<"$out"
+grep -q "label=Oz units=uV fs=32 n=128" <<<"$out"
+grep -q "label=square" <<<"$out"
+grep -q "onset_s=2.500000 duration_s=0.125000 label=7 " <<<"$out"
+grep -q "label=epoch 2" <<<"$out"
+grep -q "^sample: Cz=100 Pz=200 Oz=300" <<<"$out"
+out="$("$ROOT/bin/meddb-eeglab" tests/fixtures/eeglab/tiny_fdt.set --full)"
+grep -q "label=C4 units=uV fs=20 n=40" <<<"$out"
+grep -q "^sample: C3=101.250000 C4=201.250000" <<<"$out"
+grep -q "onset_s=1 duration_s=0 label=rt" <<<"$out"
+
+if [[ -f data/eeglab/eeglab_data.set ]]; then
+  out="$("$ROOT/bin/meddb-eeglab" data/eeglab/eeglab_data.set --duration 1)"
+  grep -q "channels: 32" <<<"$out"
+  grep -q "fs=128 n=30504" <<<"$out"
+  grep -q "duration_s: 238.312500" <<<"$out"
+  grep -q "3904512 bytes = 32 ch x 30504 points x 4" <<<"$out"
+  test "$(awk '/^annotations:/{print $2}' <<<"$out")" -gt 0
+  grep -q "^sample: FPz=-35.797485 EOG1=2.307844 F3=-26.776726 " <<<"$out"
 fi
 
 echo "smoke checks passed"

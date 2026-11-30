@@ -21,6 +21,7 @@ package body Meddb.CLI is
       Put_Line ("  --annotator NAME     WFDB annotator (default atr)");
       Put_Line ("  --hypnogram FILE     companion EDF+ annotation file");
       Put_Line ("  --hea FILE           companion WFDB header for a .mat file");
+      Put_Line ("  --rate HZ            sampling rate for a text table with no sidecar (meddb-csv)");
       Put_Line ("  --list-only          print container structure and exit");
       Put_Line ("  --help");
       Put_Line ("Without --duration or --full, a " &
@@ -66,6 +67,12 @@ package body Meddb.CLI is
             elsif A = "--duration" then
                I := I + 1;
                Opts.Duration := Long_Float'Value (Need ("--duration", I));
+            elsif A = "--rate" then
+               I := I + 1;
+               Opts.Rate := Types.To_Float (Need ("--rate", I));
+               if Opts.Rate <= 0.0 then
+                  raise Meddb.Error with "--rate must be positive";
+               end if;
             elsif A = "--export" then
                I := I + 1;
                Opts.Export_Prefix := To_Unbounded_String (Need ("--export", I));

@@ -38,6 +38,7 @@ jobs:
         run: |
           julia --project=julia -e 'using Pkg; Pkg.instantiate()'
           ./bin/test_common
+          ./bin/test_csv
           julia --project=julia julia/test/runtests.jl
           julia --project=julia julia/scripts/plot_synthetic.jl /tmp/synthetic.html
           test -s /tmp/synthetic.html
@@ -52,6 +53,8 @@ jobs:
           ./scripts/download_hdf5.sh --quick
           ./scripts/download_scp.sh
           ./scripts/download_aecg.sh
+          ./scripts/download_csv.sh
+          ./scripts/download_eeglab.sh
           ./tests/smoke.sh
           julia --project=julia julia/scripts/plot_wfdb.jl data/wfdb/mitdb/100 /tmp/mitdb100.html
           julia --project=julia julia/scripts/plot_edf.jl data/edf/sleep-edfx/SC4001E0-PSG.edf /tmp/psg.html
@@ -60,7 +63,10 @@ jobs:
           julia --project=julia julia/scripts/plot_scp.jl data/scp/hannover/PFE105.scp /tmp/scp.html
           julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml /tmp/aecg.html
           julia --project=julia julia/scripts/plot_edf.jl tests/fixtures/synthetic.bdf /tmp/bdf.html
-          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html; do
+          julia --project=julia julia/scripts/plot_csv.jl data/csv/neurokit/ecg_1000hz.csv /tmp/csv.html --rate 1000
+          julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.txt /tmp/opensignals.html
+          julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set /tmp/eeglab.html
+          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html; do
             test -s "$f"
             grep -q "Plotly.newPlot" "$f"
           done
@@ -75,3 +81,17 @@ jobs:
           grep -q '"notLoaded":\["' /tmp/heartcycle.html
           grep -q 'PCG (44100.0 Hz' /tmp/heartcycle.html
           grep -q '"format":"bdf"' /tmp/bdf.html
+          grep -q '"format":"opensignals"' /tmp/opensignals.html
+          # EEGLAB events are overlaid on the stacked EEG
+          grep -q '"label":"square"' /tmp/eeglab.html
+          grep -q '"label":"rt"' /tmp/eeglab.html
+
+      - name: EEGLAB fixtures regenerate with this matio
+        run: |
+          tmp="$(mktemp -d)"
+          cc -O2 -Wall tests/fixtures/make_eeglab.c -I/usr/include/hdf5/serial -lmatio -o "$tmp/make_eeglab"
+          "$tmp/make_eeglab" "$tmp"
+          for f in tiny_inline tiny_fdt; do
+            diff <(./bin/meddb-eeglab "tests/fixtures/eeglab/$f.set" --full | grep -v '^source:') \
+                 <(./bin/meddb-eeglab "$tmp/$f.set" --full | grep -v '^source:')
+          done

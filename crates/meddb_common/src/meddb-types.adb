@@ -3,15 +3,105 @@ with Ada.Text_IO;
 
 package body Meddb.Types is
 
+   --  Volatile so 0.0 / Zero_Hack yields a quiet NaN at run time.
+   Zero_Hack : Long_Float := 0.0 with Volatile;
+   pragma Warnings (Off, Zero_Hack);
+
    function Trim (S : String) return String is
    begin
       return Ada.Strings.Fixed.Trim (S, Ada.Strings.Both);
    end Trim;
 
+   function To_Float (S : String) return Long_Float is
+      T     : constant String := Trim (S);
+      Buf   : String (1 .. T'Length + 4);
+      Last  : Natural := 0;
+      Digit : Boolean := False;
+      Dot   : Boolean := False;
+      Exp   : Boolean := False;
+
+      procedure Put (C : Character) is
+      begin
+         Last := Last + 1;
+         Buf (Last) := C;
+      end Put;
+   begin
+      if T'Length = 0 then
+         raise Constraint_Error with "empty number";
+      end if;
+      declare
+         Lower : String := T;
+      begin
+         for C of Lower loop
+            if C in 'A' .. 'Z' then
+               C := Character'Val (Character'Pos (C) + 32);
+            end if;
+         end loop;
+         if Lower in "nan" | "+nan" | "-nan" then
+            return 0.0 / Zero_Hack;
+         elsif Lower in "inf" | "+inf" | "infinity" | "+infinity" then
+            return Long_Float'Last;
+         elsif Lower in "-inf" | "-infinity" then
+            return Long_Float'First;
+         end if;
+      end;
+      for I in T'Range loop
+         declare
+            C : constant Character := T (I);
+         begin
+            case C is
+               when '0' .. '9' =>
+                  Digit := True;
+                  Put (C);
+               when '+' | '-' =>
+                  if I = T'First or else T (I - 1) in 'e' | 'E' then
+                     if C = '-' then
+                        Put (C);
+                     end if;
+                  else
+                     raise Constraint_Error with "bad sign";
+                  end if;
+               when '.' =>
+                  if Dot or else Exp then
+                     raise Constraint_Error with "bad point";
+                  end if;
+                  if not Digit then
+                     Put ('0');
+                  end if;
+                  Put ('.');
+                  Dot := True;
+                  if I = T'Last or else T (I + 1) not in '0' .. '9' then
+                     Put ('0');
+                  end if;
+               when 'e' | 'E' =>
+                  if Exp or else not Digit then
+                     raise Constraint_Error with "bad exponent";
+                  end if;
+                  if not Dot then
+                     Put ('.');
+                     Put ('0');
+                     Dot := True;
+                  end if;
+                  Put ('E');
+                  Exp := True;
+               when others =>
+                  raise Constraint_Error with "bad character";
+            end case;
+         end;
+      end loop;
+      if not Digit then
+         raise Constraint_Error with "no digits";
+      end if;
+      return Long_Float'Value (Buf (1 .. Last));
+   end To_Float;
+
    function Format_Number (X : Long_Float; Aft : Positive := 6) return String is
       package FIO is new Ada.Text_IO.Float_IO (Long_Float);
       Buf : String (1 .. 64);
    begin
+      if X /= X then
+         return "NaN";
+      end if;
       if X = Long_Float'Floor (X)
         and then abs X < 1.0e15
       then

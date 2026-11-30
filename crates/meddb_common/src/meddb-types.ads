@@ -120,4 +120,9 @@ package Meddb.Types is
 
    function Trim (S : String) return String;
 
+   --  Parse a decimal number as written by C, Python, MATLAB or JSON
+   --  ("5", "-.5", "1e-3", "2.", "+3.25E+02"). "nan" and "inf" (any case)
+   --  are accepted. Raises Constraint_Error on anything else.
+   function To_Float (S : String) return Long_Float;
+
 end Meddb.Types;

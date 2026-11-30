@@ -169,6 +169,15 @@ package body Meddb.CLI is
          New_Line;
          Shown := Shown + 1;
       end loop;
+      if not Rec.Beat_Channels.Is_Empty then
+         Put_Line ("representative_beat: leads=" &
+           Types.Trim (Ada.Containers.Count_Type'Image (Rec.Beat_Channels.Length)) &
+           " fs=" & Types.Format_Number (Rec.Beat_Channels.First_Element.Sampling_Rate) &
+           " n=" & Types.Trim (Ada.Containers.Count_Type'Image
+             (Rec.Beat_Samples.First_Element.Length)) &
+           " marks=" & Types.Trim (Ada.Containers.Count_Type'Image
+             (Rec.Beat_Annotations.Length)));
+      end if;
       for C of Rec.Comments loop
          Put_Line ("comment: " & To_String (C));
       end loop;

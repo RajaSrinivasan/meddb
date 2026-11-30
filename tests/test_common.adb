@@ -97,6 +97,36 @@ procedure Test_Common is
       Check (Contains (Dir & "/synthetic.json", """label"": ""N"""), "json annotation");
       Check (Contains (Dir & "/synthetic.json", "MLII"), "json channel");
       Check (Meddb.Types.Loaded_Count (Rec) = 2, "two loaded channels");
+      Check (not Contains (Dir & "/synthetic.json", "representative_beat"),
+             "no representative_beat without a beat");
+
+      --  A representative beat is written as its own JSON object.
+      declare
+         Lead : Meddb.Types.Channel;
+         Data : Meddb.Types.Sample_Vectors.Vector;
+         Mark : Meddb.Types.Annotation;
+      begin
+         Lead.Label := To_Unbounded_String ("aVR");
+         Lead.Units := To_Unbounded_String ("uV");
+         Lead.Sampling_Rate := 500.0;
+         Data.Append (1.0);
+         Data.Append (-2.5);
+         Rec.Beat_Channels.Append (Lead);
+         Rec.Beat_Samples.Append (Data);
+         Mark.Onset := 0.4;
+         Mark.Duration := 0.12;
+         Mark.Label := To_Unbounded_String ("QRS");
+         Rec.Beat_Annotations.Append (Mark);
+         Meddb.Export.Write (Rec, Dir & "/beat");
+         Check (Contains (Dir & "/beat.json", """representative_beat"": {"),
+                "json representative_beat");
+         Check (Contains (Dir & "/beat.json", """samples"": [1,-2.500000]"),
+                "json beat samples");
+         Check (Contains (Dir & "/beat.json", """label"": ""QRS"""),
+                "json beat annotation");
+         Check (Contains (Dir & "/beat.csv", "time_s,MLII,V5"),
+                "beat does not change the csv");
+      end;
    end Test_Export;
 
    procedure Test_Hea is

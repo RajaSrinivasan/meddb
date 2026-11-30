@@ -522,3 +522,257 @@ const char *meddb_aecg_notes_channel(const meddb_aecg_notes *notes, int index) {
     const note_t *note = item(notes, index);
     return note ? note->channel : "";
 }
+
+/* ---- representative beat (derivedSeries) -------------------------------- */
+
+#define MEDDB_AECG_BEAT_MAX_LEADS 16
+
+typedef struct {
+    char label[32];
+    char units[16];
+    double *values;
+    int n;
+} beat_lead_t;
+
+struct meddb_aecg_beat {
+    double increment;
+    int nleads;
+    beat_lead_t leads[MEDDB_AECG_BEAT_MAX_LEADS];
+};
+
+static void lead_label(const char *code, char *dst, size_t cap) {
+    const char *prefix = "MDC_ECG_LEAD_";
+    const char *name = code;
+    if (strncmp(code, prefix, strlen(prefix)) == 0) {
+        name = code + strlen(prefix);
+    }
+    if (strcmp(name, "AVR") == 0) {
+        name = "aVR";
+    } else if (strcmp(name, "AVL") == 0) {
+        name = "aVL";
+    } else if (strcmp(name, "AVF") == 0) {
+        name = "aVF";
+    }
+    snprintf(dst, cap, "%s", name);
+}
+
+static double seconds_of(const char *value, const char *unit) {
+    double v = strtod(value, NULL);
+    if (unit && strcmp(unit, "ms") == 0) {
+        return v / 1000.0;
+    }
+    if (unit && strcmp(unit, "us") == 0) {
+        return v / 1.0e6;
+    }
+    return v;
+}
+
+static int parse_digits(xmlNode *digits, double origin, double scale, beat_lead_t *lead) {
+    xmlChar *text = xmlNodeGetContent(digits);
+    const char *p;
+    int cap = 1024;
+    if (!text) {
+        return -1;
+    }
+    lead->values = (double *)malloc(sizeof(double) * (size_t)cap);
+    lead->n = 0;
+    if (!lead->values) {
+        xmlFree(text);
+        return -1;
+    }
+    p = (const char *)text;
+    for (;;) {
+        char *end = NULL;
+        double v = strtod(p, &end);
+        if (end == p) {
+            break;
+        }
+        if (lead->n == cap) {
+            double *grown;
+            cap *= 2;
+            grown = (double *)realloc(lead->values, sizeof(double) * (size_t)cap);
+            if (!grown) {
+                xmlFree(text);
+                return -1;
+            }
+            lead->values = grown;
+        }
+        lead->values[lead->n++] = origin + scale * v;
+        p = end;
+    }
+    xmlFree(text);
+    return 0;
+}
+
+static void beat_sequence(xmlNode *sequence, meddb_aecg_beat *beat) {
+    xmlNode *code = direct_child(sequence, "code");
+    xmlNode *value = direct_child(sequence, "value");
+    char code_text[96];
+    if (!code || !value) {
+        return;
+    }
+    prop_copy(code, "code", code_text, sizeof code_text);
+    if (strncmp(code_text, "TIME_", 5) == 0) {
+        xmlNode *increment = direct_child(value, "increment");
+        char v[64], u[16];
+        prop_copy(increment, "value", v, sizeof v);
+        prop_copy(increment, "unit", u, sizeof u);
+        if (v[0]) {
+            beat->increment = seconds_of(v, u);
+        }
+        return;
+    }
+    if (strncmp(code_text, "MDC_ECG_LEAD_", 13) == 0 && beat->nleads < MEDDB_AECG_BEAT_MAX_LEADS) {
+        xmlNode *origin = direct_child(value, "origin");
+        xmlNode *scale = direct_child(value, "scale");
+        xmlNode *digits = direct_child(value, "digits");
+        char ov[64], sv[64], su[16];
+        beat_lead_t *lead = &beat->leads[beat->nleads];
+        if (!digits) {
+            return;
+        }
+        prop_copy(origin, "value", ov, sizeof ov);
+        prop_copy(scale, "value", sv, sizeof sv);
+        prop_copy(scale, "unit", su, sizeof su);
+        memset(lead, 0, sizeof *lead);
+        lead_label(code_text, lead->label, sizeof lead->label);
+        snprintf(lead->units, sizeof lead->units, "%s", su[0] ? su : "uV");
+        if (parse_digits(digits, ov[0] ? strtod(ov, NULL) : 0.0, sv[0] ? strtod(sv, NULL) : 1.0, lead) == 0
+            && lead->n > 0) {
+            beat->nleads++;
+        } else {
+            free(lead->values);
+            lead->values = NULL;
+        }
+    }
+}
+
+static void beat_walk(xmlNode *node, meddb_aecg_beat *beat) {
+    for (xmlNode *child = node; child; child = child->next) {
+        if (child->type != XML_ELEMENT_NODE) {
+            continue;
+        }
+        if (local_is(child, "sequence")) {
+            beat_sequence(child, beat);
+            continue;
+        }
+        if (local_is(child, "annotationSet") || local_is(child, "annotation")) {
+            continue;
+        }
+        if (child->children) {
+            beat_walk(child->children, beat);
+        }
+    }
+}
+
+static xmlNode *find_derived(xmlNode *node) {
+    for (xmlNode *child = node; child; child = child->next) {
+        if (child->type != XML_ELEMENT_NODE) {
+            continue;
+        }
+        if (local_is(child, "derivedSeries")) {
+            xmlNode *code = direct_child(child, "code");
+            char text[64];
+            prop_copy(code, "code", text, sizeof text);
+            if (text[0] == 0 || strcmp(text, "REPRESENTATIVE_BEAT") == 0) {
+                return child;
+            }
+        }
+        if (child->children) {
+            xmlNode *hit = find_derived(child->children);
+            if (hit) {
+                return hit;
+            }
+        }
+    }
+    return NULL;
+}
+
+int meddb_aecg_beat_load(const char *path, meddb_aecg_beat **out) {
+    xmlDoc *doc;
+    xmlNode *root;
+    xmlNode *derived;
+    meddb_aecg_beat *beat;
+
+    last_error[0] = 0;
+    if (out) {
+        *out = NULL;
+    }
+    if (!path || !out) {
+        set_error("missing path");
+        return -1;
+    }
+    doc = xmlReadFile(path, NULL, XML_PARSE_NONET | XML_PARSE_NOERROR | XML_PARSE_NOWARNING | XML_PARSE_HUGE);
+    if (!doc) {
+        set_error("cannot parse HL7 aECG XML");
+        return -1;
+    }
+    beat = (meddb_aecg_beat *)calloc(1, sizeof *beat);
+    if (!beat) {
+        xmlFreeDoc(doc);
+        set_error("out of memory");
+        return -1;
+    }
+    root = xmlDocGetRootElement(doc);
+    derived = root ? find_derived(root) : NULL;
+    if (derived && derived->children) {
+        beat_walk(derived->children, beat);
+    }
+    if (beat->increment <= 0.0) {
+        for (int i = 0; i < beat->nleads; i++) {
+            free(beat->leads[i].values);
+        }
+        beat->nleads = 0;
+    }
+    xmlFreeDoc(doc);
+    *out = beat;
+    return 0;
+}
+
+void meddb_aecg_beat_free(meddb_aecg_beat *beat) {
+    if (!beat) {
+        return;
+    }
+    for (int i = 0; i < beat->nleads; i++) {
+        free(beat->leads[i].values);
+    }
+    free(beat);
+}
+
+int meddb_aecg_beat_nleads(const meddb_aecg_beat *beat) {
+    return beat ? beat->nleads : 0;
+}
+
+double meddb_aecg_beat_rate(const meddb_aecg_beat *beat) {
+    return beat && beat->increment > 0.0 ? 1.0 / beat->increment : 0.0;
+}
+
+static const beat_lead_t *beat_lead(const meddb_aecg_beat *beat, int index) {
+    if (!beat || index < 0 || index >= beat->nleads) {
+        return NULL;
+    }
+    return &beat->leads[index];
+}
+
+const char *meddb_aecg_beat_label(const meddb_aecg_beat *beat, int index) {
+    const beat_lead_t *lead = beat_lead(beat, index);
+    return lead ? lead->label : "";
+}
+
+const char *meddb_aecg_beat_units(const meddb_aecg_beat *beat, int index) {
+    const beat_lead_t *lead = beat_lead(beat, index);
+    return lead ? lead->units : "";
+}
+
+int meddb_aecg_beat_nsamples(const meddb_aecg_beat *beat, int index) {
+    const beat_lead_t *lead = beat_lead(beat, index);
+    return lead ? lead->n : 0;
+}
+
+double meddb_aecg_beat_value(const meddb_aecg_beat *beat, int index, int sample) {
+    const beat_lead_t *lead = beat_lead(beat, index);
+    if (!lead || sample < 0 || sample >= lead->n) {
+        return 0.0;
+    }
+    return lead->values[sample];
+}

@@ -36,3 +36,4 @@ data/**/*.txt
 data/**/*.set
 data/**/*.fdt
 data/**/*.xdf
+data/**/*.acq

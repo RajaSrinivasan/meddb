@@ -1,0 +1,15 @@
+name = "meddb_acq_app"
+description = "CLI reader for BIOPAC AcqKnowledge (.acq) recordings"
+version = "0.1.0-dev"
+licenses = "MIT"
+authors = ["RajaSrinivasan"]
+maintainers = ["RajaSrinivasan <11705140+RajaSrinivasan@users.noreply.github.com>"]
+executables = ["meddb-acq"]
+
+[[depends-on]]
+meddb_common = "*"
+meddb_acq = "*"
+
+[[pins]]
+meddb_common = { path = "../../crates/meddb_common" }
+meddb_acq = { path = "../../crates/meddb_acq" }

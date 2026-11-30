@@ -1,0 +1,16 @@
+with "../meddb_common/meddb_common.gpr";
+
+project Meddb_Csv is
+
+   for Library_Name use "meddb_csv";
+   for Library_Kind use "static";
+   for Library_Dir use "lib";
+   for Source_Dirs use ("src");
+   for Object_Dir use "obj";
+   for Create_Missing_Dirs use "True";
+
+   package Compiler is
+      for Default_Switches ("Ada") use ("-g", "-O2", "-gnat2012", "-gnatwa");
+   end Compiler;
+
+end Meddb_Csv;

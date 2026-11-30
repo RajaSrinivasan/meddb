@@ -31,3 +31,7 @@ julia/vendor/
 # Local dependency builds
 third_party/
 /tmp/
+data/**/*.csv
+data/**/*.txt
+data/**/*.set
+data/**/*.fdt

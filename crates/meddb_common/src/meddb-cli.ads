@@ -17,6 +17,7 @@ package Meddb.CLI is
       Max_Print_Annots : Natural := 20;
       Annotator        : Unbounded_String := To_Unbounded_String ("atr");
       Companion        : Unbounded_String;
+      Rate             : Long_Float := 0.0;
    end record;
 
    procedure Print_Usage (Tool : String);

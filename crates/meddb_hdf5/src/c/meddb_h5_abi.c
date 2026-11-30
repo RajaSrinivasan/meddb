@@ -18,6 +18,30 @@ struct meddb_h5 {
 
 static char last_error[512];
 
+/* Object type of a child link, portable across the HDF5 1.10 API
+   (Ubuntu 24.04: 1.10.10) and the 1.12+/1.14 API, whose default
+   H5Oget_info_by_name mapping takes an extra `fields` argument. */
+static int child_type(hid_t loc, const char *name, H5O_type_t *type) {
+#if H5_VERSION_GE(1, 12, 0)
+   H5O_info2_t obj;
+   if (H5Oget_info_by_name3(loc, name, &obj, H5O_INFO_BASIC, H5P_DEFAULT) < 0) {
+      return -1;
+   }
+#elif H5_VERSION_GE(1, 10, 3)
+   H5O_info_t obj; /* 1.10 struct; H5Oget_info_by_name2 takes it */
+   if (H5Oget_info_by_name2(loc, name, &obj, H5O_INFO_BASIC, H5P_DEFAULT) < 0) {
+      return -1;
+   }
+#else
+   H5O_info_t obj;
+   if (child_type(loc, name, &otype) < 0) {
+      return -1;
+   }
+#endif
+   *type = obj.type;
+   return 0;
+}
+
 static void set_error(const char *text) {
    snprintf(last_error, sizeof last_error, "%s", text);
 }
@@ -102,7 +126,7 @@ static void walk(meddb_h5 *file, hid_t loc, const char *path) {
    for (i = 0; i < info.nlinks; i++) {
       char name[256];
       char child[768];
-      H5O_info_t obj;
+      H5O_type_t otype;
       ssize_t nlen = H5Lget_name_by_idx(loc, ".", H5_INDEX_NAME, H5_ITER_INC, i,
                                         name, sizeof name, H5P_DEFAULT);
       if (nlen < 0) {
@@ -113,16 +137,16 @@ static void walk(meddb_h5 *file, hid_t loc, const char *path) {
       } else {
          snprintf(child, sizeof child, "%s/%s", path, name);
       }
-      if (H5Oget_info_by_name(loc, name, &obj, H5P_DEFAULT) < 0) {
+      if (child_type(loc, name, &otype) < 0) {
          continue;
       }
-      if (obj.type == H5O_TYPE_GROUP) {
+      if (otype == H5O_TYPE_GROUP) {
          hid_t group = H5Gopen2(loc, name, H5P_DEFAULT);
          if (group >= 0) {
             walk(file, group, child);
             H5Gclose(group);
          }
-      } else if (obj.type == H5O_TYPE_DATASET) {
+      } else if (otype == H5O_TYPE_DATASET) {
          add_dataset(file, loc, name, child);
       }
    }

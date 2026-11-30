@@ -82,6 +82,12 @@ package Meddb.Types is
       Annotations          : Annotation_Vectors.Vector;
       Annotations_In_File  : Natural := 0;
       Structure            : Node_Vectors.Vector;
+      --  Optional representative (median) beat, e.g. an HL7 aECG
+      --  derivedSeries. Beat_Samples (I) belongs to Beat_Channels (I);
+      --  Beat_Annotations onsets are seconds from the start of the beat.
+      Beat_Channels        : Channel_Vectors.Vector;
+      Beat_Samples         : Sample_List.Vector;
+      Beat_Annotations     : Annotation_Vectors.Vector;
    end record;
 
    procedure Add_Channel (Rec : in out Recording; Item : Channel);

@@ -42,6 +42,13 @@ if [[ -f data/edf/biosemi/0dfc2c2cf4_eyesclosed.bdf ]]; then
   grep -q "format: bdf" <<<"$out"
 fi
 
+# Committed synthetic BDF fixture (tests/fixtures/make_bdf.py): always present.
+out="$("$ROOT/bin/meddb-edf" tests/fixtures/synthetic.bdf)"
+grep -q "format: bdf" <<<"$out"
+grep -q "channels: 3" <<<"$out"
+grep -q "label=Fp1 units=uV fs=256 n=1024" <<<"$out"
+grep -q "label=Resp units=mV fs=32 n=128" <<<"$out"
+
 if [[ -f data/mat/cpsc/A0001.mat ]]; then
   out="$("$ROOT/bin/meddb-mat" data/mat/cpsc/A0001.mat --duration 0.1)"
   grep -q "fs=500" <<<"$out"
@@ -84,6 +91,16 @@ if [[ -f data/aecg/Example-aECG.xml ]]; then
   grep -q "fs=500" <<<"$out"
   grep -q "Sinus Rhythm" <<<"$out"
   grep -q "26 Nov 2026" <<<"$out"
+  # Samples must match the rhythm <digits> x 2.5 uV, channel by channel
+  # (regression check for the libbiosig row/column data-block layout).
+  grep -q "^sample: I=-5 II=-17.500000 V1=107.500000 V2=137.500000 " <<<"$out"
+  grep -q "^sample: I=-5 II=-17.500000 V1=107.500000 V2=132.500000 " <<<"$out"
+  grep -q "representative_beat: leads=12 fs=500 n=599 marks=3" <<<"$out"
+  tmp="$(mktemp -d)"
+  "$ROOT/bin/meddb-aecg" data/aecg/Example-aECG.xml --duration 0.2 --export "$tmp/aecg" >/dev/null
+  grep -q '"representative_beat": {' "$tmp/aecg.json"
+  grep -q '"samples": \[10,10,5,7.500000,' "$tmp/aecg.json"
+  rm -rf "$tmp"
 fi
 
 echo "smoke checks passed"

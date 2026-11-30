@@ -482,7 +482,11 @@ static int load_window(meddb_biosig *file, long long start, int count) {
         set_error("requested sample window is too large");
         return -1;
     }
-    biosig_set_flag(file->hdr, BIOSIG_FLAG_ROW_BASED_CHANNELS);
+    /* Column-based (libbiosig default): the block is a column-major
+       samples x channels matrix, so each channel is contiguous. With
+       ROW_BASED_CHANNELS the same column-major block is channels x samples,
+       i.e. samples interleave across channels. Handle both explicitly. */
+    biosig_reset_flag(file->hdr, BIOSIG_FLAG_ROW_BASED_CHANNELS);
     got = sread(NULL, (size_t)rec, (size_t)nrec, file->hdr);
     if (biosig_get_datablock(file->hdr, &data, &rows, &cols) != 0 || !data || rows == 0 || cols == 0) {
         char *msg = biosig_get_errormsg(file->hdr);
@@ -491,21 +495,27 @@ static int load_window(meddb_biosig *file, long long start, int count) {
         return -1;
     }
     (void)got;
-    ns = meddb_biosig_nsignals(file);
-    if ((size_t)ns > rows) {
-        ns = (int)rows;
-    }
-    copy = (double *)calloc((size_t)ns * (size_t)count, sizeof(double));
-    if (!copy) {
-        set_error("out of memory");
-        return -1;
-    }
-    for (int ch = 0; ch < ns; ch++) {
-        const double *row = data + (size_t)ch * cols;
-        for (int i = 0; i < count; i++) {
-            size_t src = (size_t)offset + (size_t)i;
-            if (src < cols) {
-                copy[(size_t)ch * (size_t)count + (size_t)i] = row[src];
+    {
+        int row_based = file->hdr->FLAG.ROW_BASED_CHANNELS != 0;
+        size_t nchan = row_based ? rows : cols;
+        size_t nsamp = row_based ? cols : rows;
+        ns = meddb_biosig_nsignals(file);
+        if ((size_t)ns > nchan) {
+            ns = (int)nchan;
+        }
+        copy = (double *)calloc((size_t)ns * (size_t)count, sizeof(double));
+        if (!copy) {
+            set_error("out of memory");
+            return -1;
+        }
+        for (int ch = 0; ch < ns; ch++) {
+            for (int i = 0; i < count; i++) {
+                size_t src = (size_t)offset + (size_t)i;
+                if (src < nsamp) {
+                    copy[(size_t)ch * (size_t)count + (size_t)i] = row_based
+                        ? data[(size_t)ch + src * rows]
+                        : data[src + (size_t)ch * rows];
+                }
             }
         }
     }

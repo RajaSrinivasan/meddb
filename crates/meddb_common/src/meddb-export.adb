@@ -101,6 +101,78 @@ package body Meddb.Export is
          "  """ & Key & """: """ & Json_Escape (Val) & """" & Tail);
    end Put_Json_String;
 
+   procedure Put_Annotation_Body
+     (File   : Ada.Text_IO.File_Type;
+      Ann    : Types.Annotation;
+      Indent : String)
+   is
+   begin
+      Ada.Text_IO.Put_Line
+        (File, Indent & """onset_s"": " & Types.Format_Number (Ann.Onset) & ",");
+      Ada.Text_IO.Put_Line
+        (File, Indent & """duration_s"": " & Types.Format_Number (Ann.Duration) & ",");
+      Ada.Text_IO.Put_Line
+        (File, Indent & """label"": """ & Json_Escape (To_String (Ann.Label)) & """,");
+      Ada.Text_IO.Put_Line
+        (File, Indent & """channel"": """ & Json_Escape (To_String (Ann.Channel)) & """,");
+      Ada.Text_IO.Put
+        (File,
+         Indent & """description"": """ &
+           Json_Escape (To_String (Ann.Description)) & """");
+      Ada.Text_IO.New_Line (File);
+   end Put_Annotation_Body;
+
+   --  "representative_beat": {"channels": [...], "annotations": [...]}
+   procedure Put_Beat (Json : Ada.Text_IO.File_Type; Rec : Types.Recording) is
+   begin
+      Ada.Text_IO.Put_Line (Json, "  ""representative_beat"": {");
+      Ada.Text_IO.Put_Line (Json, "    ""channels"": [");
+      for Index in Rec.Beat_Channels.First_Index .. Rec.Beat_Channels.Last_Index loop
+         declare
+            Ch   : constant Types.Channel := Rec.Beat_Channels (Index);
+            Data : Types.Sample_Vectors.Vector renames Rec.Beat_Samples (Index);
+            First : Boolean := True;
+         begin
+            Ada.Text_IO.Put_Line (Json, "      {");
+            Ada.Text_IO.Put_Line
+              (Json,
+               "        ""label"": """ & Json_Escape (To_String (Ch.Label)) & """,");
+            Ada.Text_IO.Put_Line
+              (Json,
+               "        ""units"": """ & Json_Escape (To_String (Ch.Units)) & """,");
+            Ada.Text_IO.Put_Line
+              (Json,
+               "        ""sampling_rate_hz"": " &
+                 Types.Format_Number (Ch.Sampling_Rate) & ",");
+            Ada.Text_IO.Put (Json, "        ""samples"": [");
+            for V of Data loop
+               if not First then
+                  Ada.Text_IO.Put (Json, ",");
+               end if;
+               First := False;
+               Ada.Text_IO.Put (Json, Types.Format_Number (V, 6));
+            end loop;
+            Ada.Text_IO.Put_Line (Json, "]");
+            Ada.Text_IO.Put
+              (Json,
+               (if Index = Rec.Beat_Channels.Last_Index then "      }" else "      },"));
+            Ada.Text_IO.New_Line (Json);
+         end;
+      end loop;
+      Ada.Text_IO.Put_Line (Json, "    ],");
+      Ada.Text_IO.Put_Line (Json, "    ""annotations"": [");
+      for Index in Rec.Beat_Annotations.First_Index .. Rec.Beat_Annotations.Last_Index loop
+         Ada.Text_IO.Put_Line (Json, "      {");
+         Put_Annotation_Body (Json, Rec.Beat_Annotations (Index), "        ");
+         Ada.Text_IO.Put
+           (Json,
+            (if Index = Rec.Beat_Annotations.Last_Index then "      }" else "      },"));
+         Ada.Text_IO.New_Line (Json);
+      end loop;
+      Ada.Text_IO.Put_Line (Json, "    ]");
+      Ada.Text_IO.Put_Line (Json, "  }");
+   end Put_Beat;
+
    procedure Write (Rec : Types.Recording; Prefix : String) is
       Dir  : constant String := Ada.Directories.Containing_Directory
         (if Prefix'Length > 0 and then
@@ -270,7 +342,12 @@ package body Meddb.Export is
          end loop;
          Ada.Text_IO.New_Line (Json);
       end;
-      Ada.Text_IO.Put_Line (Json, "  ]");
+      if Rec.Beat_Channels.Is_Empty then
+         Ada.Text_IO.Put_Line (Json, "  ]");
+      else
+         Ada.Text_IO.Put_Line (Json, "  ],");
+         Put_Beat (Json, Rec);
+      end if;
       Ada.Text_IO.Put_Line (Json, "}");
       Ada.Text_IO.Close (Json);
 

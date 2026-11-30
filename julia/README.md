@@ -27,6 +27,17 @@ julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml out/
 
 Each format script calls the matching Ada CLI, then `MeddbPlots.plot_recording`. Pass `--start` and `--duration` to choose the exported window. `plot_edf.jl` attaches a sibling `*Hypnogram.edf` when it finds one, and shortens the default window for `.bdf` files. `plot_scp.jl` and `plot_aecg.jl` default to a 10 s window, which covers the Hannover SCP-ECG records and the HL7 aECG example. aECG annotation regions in that window are drawn as overlays.
 
+### Views
+
+- **Stacked** (all formats): one trace per channel, each scaled to its own min–max band so a large-range channel (impedance, pressure) does not flatten the rest. Hover shows the real value and units.
+- **12-lead ECG paper** (`--layout ecg12`, or automatic with `--layout auto`, the default, whenever leads I, II and V1–V6 are present at one sampling rate): 25 mm/s, 10 mm/mV, 1 mm / 5 mm grid, the standard 3×4 lead layout plus a lead II rhythm strip and 1 mV calibration pulses. III, aVR, aVL and aVF are computed from I and II when the file stores only the 8 independent leads (SCP-ECG) and are labelled "derived". Wave annotations (P / QRS / T) are drawn as coloured bands under the rhythm strip; rhythm statements go in the title. A toolbar button switches between paper and stacked. `--layout stacked` forces the stacked view.
+- **Mixed sampling rates**: every channel is drawn on its own native timebase (the export's CSV hold is undone in `load_export`), and the header lists channels the CLI did not load, such as HeartCycle's 44.1 kHz PCG outside `--duration`.
+- **Representative beat** (HL7 aECG `derivedSeries`): a 3×4 panel of the median-beat waveforms on ECG paper with the derived P / QRS / T marks overlaid. The marks are on the beat's own timebase, so they are not drawn on the rhythm strip.
+
+### Tests
+
+`julia --project=julia julia/test/runtests.jl` checks `load_export` (per-channel timebase, not-loaded list, representative beat), the HTML payload and `--layout` parsing without needing the Ada build. CI also plots the committed `tests/fixtures/synthetic.bdf` (24-bit Biosemi BDF, mixed 256 / 32 Hz).
+
 `load_export(prefix)` and `plot_recording(rec; outfile)` are the stable API. A format-specific script should export normalized CSV/JSON and call those two functions rather than parsing the native file in Julia.
 
 ## Planned algorithm overlays

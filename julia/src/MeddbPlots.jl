@@ -15,10 +15,12 @@ struct Annotation
 end
 
 """
-    Channel(name, units, fs, y[, t])
+    Channel(name, units, fs, y[, t[, kind, hidden]])
 
 One plotted series. `t` holds the channel's own sample times; leave it empty
 when the channel uses the recording-wide `time` vector (single-rate exports).
+`kind` is the optional channel type from the export ("eeg", "mag", "stim", ...)
+and `hidden` starts the channel switched off in the stacked view.
 """
 struct Channel
     name::String
@@ -26,9 +28,12 @@ struct Channel
     fs::Float64
     y::Vector{Float64}
     t::Vector{Float64}
+    kind::String
+    hidden::Bool
 end
 
-Channel(name, units, fs, y) = Channel(name, units, fs, y, Float64[])
+Channel(name, units, fs, y) = Channel(name, units, fs, y, Float64[], "", false)
+Channel(name, units, fs, y, t) = Channel(name, units, fs, y, t, "", false)
 
 struct Recording
     name::String
@@ -169,19 +174,23 @@ function load_export(prefix::AbstractString)
     for (k, name) in enumerate(names)
         units = ""
         fs = ref
+        kind = ""
+        hidden = false
         for ch in meta["channels"]
             if ch["column"] == name || ch["label"] == name
                 units = string(get(ch, "units", ""))
                 fs = _num(ch["sampling_rate_hz"])
+                kind = string(get(ch, "type", ""))
+                hidden = get(ch, "hidden", false) === true
                 break
             end
         end
         if ref > 0 && fs > 0 && fs < ref * (1 - 1e-9)
             picks, idx = native_rows(length(time), fs, ref)
             t = [w0 + j / fs for j in idx]
-            push!(channels, Channel(name, units, fs, columns[k][picks], t))
+            push!(channels, Channel(name, units, fs, columns[k][picks], t, kind, hidden))
         else
-            push!(channels, Channel(name, units, fs, columns[k]))
+            push!(channels, Channel(name, units, fs, columns[k], Float64[], kind, hidden))
         end
     end
     not_loaded = String[]
@@ -270,6 +279,8 @@ function _payload(rec::Recording, max_points::Int, layout::Symbol)
                 "fs" => ch.fs,
                 "y" => [_jsnum(v) for v in ch.y],
                 "t" => isempty(ch.t) ? nothing : [_jsnum(x) for x in ch.t],
+                "kind" => ch.kind,
+                "hidden" => ch.hidden,
             )
             for ch in rec.channels
         ],
@@ -344,6 +355,7 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
       button:hover { background: #31445a; }
       button.on { background: #3d5166; border-color: #8fd0ff; }
       label.ch { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+      #channels { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; max-height: 7.5em; overflow-y: auto; }
       #streams { display: inline-flex; flex-wrap: wrap; gap: 6px; }
       #status { margin-left: auto; color: #8fd0ff; font-size: 13px; }
       #main { height: 68vh; }
@@ -444,61 +456,74 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
       if (!finite(min) || !isFinite(min)) return {mid: 0, span: 1};
       return {mid: (min + max) / 2, span: max > min ? max - min : 1};
     });
+    // Channels an export marks "hidden" (FIF: MEG and stim next to EEG)
+    // start switched off. Visible channels are stacked without gaps, so
+    // toggling restacks the view.
+    const visible = REC.channels.map(ch => !ch.hidden);
+    if (!visible.some(v => v)) visible.fill(true);
     const offsets = [];
     let cursor = 0;
-    for (let i = REC.channels.length - 1; i >= 0; i--) {
-      offsets[i] = cursor + 0.5;
-      cursor += 1.35;
+    function restack() {
+      cursor = 0;
+      for (let i = REC.channels.length - 1; i >= 0; i--) {
+        offsets[i] = cursor + 0.5;
+        if (visible[i]) cursor += 1.35;
+      }
+      if (cursor === 0) cursor = 1.35;
     }
+    restack();
 
-    const visible = REC.channels.map(() => true);
     const channelBox = document.getElementById("channels");
     const boxes = [];
+    let groupButtons = [];
     REC.channels.forEach((ch, i) => {
       const label = document.createElement("label");
       label.className = "ch";
       const box = document.createElement("input");
       box.type = "checkbox";
-      box.checked = true;
+      box.checked = visible[i];
       box.addEventListener("change", () => {
         visible[i] = box.checked;
-        Plotly.restyle("main", {visible: box.checked}, [i]);
-        Plotly.restyle("overview", {visible: box.checked}, [i]);
+        refreshStack();
       });
       label.appendChild(box);
       label.appendChild(document.createTextNode(ch.name + (ch.units ? " (" + ch.units + ")" : "") +
         (mixed ? " " + ch.fs + " Hz" : "")));
+      if (ch.kind) label.title = ch.kind;
       label.style.color = COLORS[i % COLORS.length];
       channelBox.appendChild(label);
       boxes.push(box);
     });
-    // Multi-stream files (XDF) label channels "<stream>/<channel>": one
-    // toggle per stream shows or hides all of its channels.
-    const groupOf = ch => ch.name.includes("/") ? ch.name.slice(0, ch.name.indexOf("/")) : null;
+    // One toggle per group shows or hides all of its channels: channel types
+    // when the export has them (FIF: eeg, grad, mag, stim, ...), else streams
+    // of a multi-stream file (XDF labels channels "<stream>/<channel>").
+    const byType = REC.channels.every(ch => ch.kind);
+    const groupOf = byType ? (ch => ch.kind)
+      : (ch => ch.name.includes("/") ? ch.name.slice(0, ch.name.indexOf("/")) : null);
     const groups = [...new Set(REC.channels.map(groupOf))];
     if (groups.length > 1 && !groups.includes(null)) {
       const bar = document.createElement("span");
       bar.id = "streams";
       groups.forEach(g => {
+        const members = REC.channels.map((ch, i) => groupOf(ch) === g ? i : -1).filter(i => i >= 0);
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "on";
-        b.textContent = g;
-        b.title = "show or hide every channel of stream " + g;
+        b.textContent = byType ? g + " (" + members.length + ")" : g;
+        b.title = "show or hide every " + (byType ? g + " channel" : "channel of stream " + g);
         b.addEventListener("click", () => {
           const show = !b.classList.contains("on");
-          b.classList.toggle("on", show);
-          REC.channels.forEach((ch, i) => {
-            if (groupOf(ch) === g && boxes[i].checked !== show) {
-              boxes[i].checked = show;
-              boxes[i].dispatchEvent(new Event("change"));
-            }
-          });
+          members.forEach(i => { visible[i] = show; boxes[i].checked = show; });
+          refreshStack();
         });
         bar.appendChild(b);
+        groupButtons.push([b, members]);
       });
       channelBox.parentNode.insertBefore(bar, channelBox.nextSibling);
     }
+    function syncGroupButtons() {
+      groupButtons.forEach(([b, members]) => b.classList.toggle("on", members.some(i => visible[i])));
+    }
+    syncGroupButtons();
 
     document.getElementById("title").textContent = REC.name + " (" + REC.format + ")";
     document.getElementById("subtitle").textContent =
@@ -580,15 +605,17 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
     };
     Plotly.newPlot("main", built[0], layout, {responsive: true, scrollZoom: true, displaylogo: false});
 
-    const overviewTraces = REC.channels.map((ch, i) => {
-      const [xs, ys] = decimate(ch.x, ch.y, 0, ch.y.length, 800);
-      return {
+    const overviewRaw = REC.channels.map(ch => decimate(ch.x, ch.y, 0, ch.y.length, 800));
+    function overviewTracesNow() {
+      return REC.channels.map((ch, i) => ({
         type: "scatter", mode: "lines", name: ch.name,
-        x: xs, y: shifted(ys, i),
+        x: overviewRaw[i][0], y: shifted(overviewRaw[i][1], i),
         line: {color: COLORS[i % COLORS.length], width: 1},
+        visible: visible[i],
         hoverinfo: "skip", showlegend: false
-      };
-    });
+      }));
+    }
+    const overviewTraces = overviewTracesNow();
     function overviewShapes() {
       return [{
         type: "rect", xref: "x", yref: "paper",
@@ -806,6 +833,23 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
 
     setStatus(built[1], view0, view1);
     if (ECG && (REC.layout === "ecg12" || REC.layout === "auto")) setMode(true);
+
+    // After a channel or group toggle: restack the visible channels and
+    // redraw both plots (hidden channels leave no gap).
+    function refreshStack() {
+      restack();
+      syncGroupButtons();
+      built = tracesFor(view0, view1);
+      ignoreRelayout = true;
+      const gm = document.getElementById("main").layout, go = document.getElementById("overview").layout;
+      Promise.all([
+        Plotly.react("main", built[0], Object.assign({}, gm,
+          {yaxis: Object.assign({}, gm.yaxis, {autorange: true})})),
+        Plotly.react("overview", overviewTracesNow(), Object.assign({}, go,
+          {yaxis: Object.assign({}, go.yaxis, {range: [0, cursor || 1]})}))
+      ]).then(() => { ignoreRelayout = false; });
+      if (!paperMode) setStatus(built[1], view0, view1);
+    }
 
     function applyWindow(a, b, redraw) {
       view0 = Math.max(t0, Math.min(a, b));

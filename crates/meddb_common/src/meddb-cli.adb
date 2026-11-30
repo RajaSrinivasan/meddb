@@ -151,6 +151,9 @@ package body Meddb.CLI is
                Put (" gain=" & Types.Format_Number (Ch.Gain));
             end if;
             Put (" baseline=" & Types.Trim (Integer'Image (Ch.Baseline)));
+            if Ch.Kind /= "" then
+               Put (" type=" & To_String (Ch.Kind) & (if Ch.Hidden then " hidden" else ""));
+            end if;
             if Ch.Loaded then
                Put (" loaded=" & Types.Trim (Ada.Containers.Count_Type'Image
                  (Rec.Samples (Index).Length)));

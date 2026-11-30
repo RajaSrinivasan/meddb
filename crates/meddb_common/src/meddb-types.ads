@@ -28,6 +28,11 @@ package Meddb.Types is
       Samples_In_File : Long_Long_Integer   := 0;
       Loaded          : Boolean             := False;
       Note            : Unbounded_String;
+      --  Optional channel type ("eeg", "mag", "stim", ...) and whether a
+      --  plot should start with the channel switched off (FIF: MEG and stim
+      --  channels next to EEG). Exported only when set.
+      Kind            : Unbounded_String;
+      Hidden          : Boolean             := False;
    end record;
 
    package Sample_Vectors is new Ada.Containers.Vectors

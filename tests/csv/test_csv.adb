@@ -173,6 +173,8 @@ procedure Test_Csv is
       Slow.Label := To_Unbounded_String ("RESP");
       Slow.Units := To_Unbounded_String ("au");
       Slow.Sampling_Rate := 3.0;
+      Slow.Kind := To_Unbounded_String ("resp");
+      Slow.Hidden := True;
       for I in 1 .. 16 loop
          A.Append (Long_Float (I) * 0.125);
       end loop;
@@ -196,6 +198,9 @@ procedure Test_Csv is
       Check (Back.Samples (1) = A, "round-trip fast samples");
       Check (Back.Samples (2) = B, "round-trip slow samples at native rate");
       Check (Back.Channels (2).Units = "au", "round-trip units");
+      Check (Back.Channels (2).Kind = "resp" and then Back.Channels (2).Hidden
+               and then Back.Channels (1).Kind = "" and then not Back.Channels (1).Hidden,
+             "round-trip channel type and hidden flag");
       Check (Near (Back.Window_Start, 2.0), "round-trip window start");
       Check (Natural (Back.Annotations.Length) = 1, "round-trip annotation");
       Meddb.Csv.Read (Dir & "/rt", Full, 0.0, Back);

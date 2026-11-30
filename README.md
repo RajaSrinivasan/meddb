@@ -6,6 +6,8 @@ Phase 0–2 covers the shared model and the formats that have open PhysioNet sam
 
 DICOM Waveform (issue #6) was descoped and is not implemented. There is no `meddb_dicom` crate.
 
+Algorithms live in the sibling library [medalg](https://github.com/RajaSrinivasan/medalg), not in this repository. Remaining meddb work (Phase 4 formats, plot gaps, and the medalg overlay hook) is listed in [`docs/PLAN.md`](docs/PLAN.md).
+
 ## Layout
 
 | Path | Role |
@@ -19,7 +21,8 @@ DICOM Waveform (issue #6) was descoped and is not implemented. There is no `medd
 | `crates/meddb_scp` | SCP-ECG reader (OpenECG Hannover and the WFDB `test.scp` fixture) |
 | `crates/meddb_aecg` | HL7 aECG reader. Waveforms come from libbiosig; annotation regions are read from the XML with libxml2 |
 | `tools/meddb-*` | CLIs: `meddb-wfdb`, `meddb-edf`, `meddb-mat`, `meddb-hdf5`, `meddb-scp`, `meddb-aecg` |
-| `julia/` | `MeddbPlots` HTML plotter |
+| `julia/` | `MeddbPlots` HTML plotter. Planned algorithm overlays: `julia/overlays/` |
+| `docs/PLAN.md` | Remaining meddb work: Phase 4, plot gaps, medalg integration, CI |
 | `scripts/download_*.sh` | Pinned sample downloads and SHA-256 checks |
 | `data/` | Gitignored recordings. Checksums and this README's sibling `data/README.md` are tracked |
 

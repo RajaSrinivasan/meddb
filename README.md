@@ -22,7 +22,8 @@ Algorithms live in the sibling library [medalg](https://github.com/RajaSrinivasa
 | `crates/meddb_aecg` | HL7 aECG reader. Waveforms come from libbiosig; annotation regions are read from the XML with libxml2 |
 | `crates/meddb_csv` | CSV / TSV / text tables: meddb export round trip, NeuroKit-style tables, OpenSignals (BITalino) text. Pure Ada |
 | `crates/meddb_eeglab` | EEGLAB `.set` (struct read with `libmatio`) and `.fdt` (float32, read in Ada) |
-| `tools/meddb-*` | CLIs: `meddb-wfdb`, `meddb-edf`, `meddb-mat`, `meddb-hdf5`, `meddb-scp`, `meddb-aecg`, `meddb-csv`, `meddb-eeglab` |
+| `crates/meddb_xdf` | XDF (Lab Streaming Layer) reader: chunk layout, stream-header XML, clock-offset correction and de-jittering. Pure Ada |
+| `tools/meddb-*` | CLIs: `meddb-wfdb`, `meddb-edf`, `meddb-mat`, `meddb-hdf5`, `meddb-scp`, `meddb-aecg`, `meddb-csv`, `meddb-eeglab`, `meddb-xdf` |
 | `julia/` | `MeddbPlots` HTML plotter. Planned algorithm overlays: `julia/overlays/` |
 | `docs/PLAN.md` | Remaining meddb work: Phase 4, plot gaps, medalg integration, CI |
 | `scripts/download_*.sh` | Pinned sample downloads and SHA-256 checks |
@@ -54,6 +55,7 @@ Binaries land in `bin/`.
 ./scripts/download_aecg.sh
 ./scripts/download_csv.sh
 ./scripts/download_eeglab.sh
+./scripts/download_xdf.sh
 
 bin/meddb-wfdb data/wfdb/mitdb/100 --duration 30 --export /tmp/mitdb100
 julia --project=julia -e 'using Pkg; Pkg.instantiate()'
@@ -66,6 +68,7 @@ julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml out/
 julia --project=julia julia/scripts/plot_csv.jl data/csv/neurokit/ecg_1000hz.csv out/ecg_csv.html --rate 1000
 julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.txt out/opensignals.html
 julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set out/eeglab.html
+julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf out/lsl.html
 julia --project=julia julia/scripts/plot_synthetic.jl out/synthetic.html
 ```
 
@@ -76,6 +79,8 @@ julia --project=julia julia/scripts/plot_synthetic.jl out/synthetic.html
 `meddb-csv` reads three kinds of text table. A meddb export (`PREFIX.csv` with its `PREFIX.json` sidecar) is reloaded with its labels, units, native per-channel rates and annotations, so any format can be exported and read back. An OpenSignals text file (BITalino / PLUX) is read from its JSON header: channel labels, resolution, and, for BITalino ECG/EMG/EEG/EOG/EDA sensors, the documented transfer function to physical units; other sensors stay in ADC units. Any other CSV/TSV/semicolon table is read column by column with labels from the header row and units from `name (unit)` or `name [unit]`; the sampling rate comes from a leading time column or `--rate HZ`, and the tool refuses to guess otherwise.
 
 `meddb-eeglab` reads EEGLAB datasets saved as MATLAB v5/v7 files, in either the `EEG` struct layout or the flat layout of newer EEGLAB. Samples come from the inline `data` array or from the `.fdt` beside the `.set` (little-endian float32, channels × points); the `.fdt` size is checked against `nbchan × pnts × trials × 4`. Events become annotations (onset `(latency − 1) / srate`, label = event type). Epoched datasets are read with their trials concatenated in time and an `epoch N` annotation at each boundary. MATLAB v7.3 (HDF5) `.set` files are rejected with a message.
+
+`meddb-xdf` reads XDF files from Lab Streaming Layer. Time stamps are handled the same way as pyxdf's defaults. Missing stamps are deduced from the nominal rate. ClockOffset chunks are fitted per clock segment, with clock resets detected and a robust fit, and the fit is applied. Regular streams are then de-jittered. Every regularly sampled numeric stream becomes channels named `<stream>/<channel>` at its nominal rate. All of them share one time axis that starts at the earliest stamp in the file; each stream is resampled onto it by linear interpolation, and points outside the stream or inside a gap are NaN. The stream's own sample count, effective rate and time range are printed as `stream:` comments. String streams and irregular numeric streams become annotations. `--list-only` prints the stream table.
 
 `plot_edf.jl` pairs `SC4001E0-PSG.edf` with `SC4001EC-Hypnogram.edf` when that file sits beside it. Open the HTML file in a browser: drag to pan, scroll to zoom, use the channel checkboxes and the overview strip. Long series are min/max decimated until the visible window is short enough to draw every embedded sample.
 
@@ -88,4 +93,4 @@ Issue #2 also mentions one MIMIC-IV-ECG record. That dataset has no single pinne
 ./tests/smoke.sh
 ```
 
-`test_common` checks CSV/JSON export, `.hea` parsing, and the default sample window. `test_csv` checks the JSON reader, number parsing and each `meddb-csv` mode, including a mixed-rate export round trip. `tests/smoke.sh` runs those checks, the committed BDF and EEGLAB fixtures, and, when the sample files are present, each CLI, including a Hannover SCP-ECG record, `test.scp`, the HL7 aECG example, the NeuroKit and OpenSignals tables, an MIT-BIH export round trip, and the EEGLAB tutorial dataset.
+`test_common` checks CSV/JSON export, `.hea` parsing, and the default sample window. `test_csv` checks the JSON reader, number parsing and each `meddb-csv` mode, including a mixed-rate export round trip. `test_xdf` checks the XML reader and `meddb-xdf` on the synthetic XDF fixture: values, clock correction, windows, and truncated or damaged files. `tests/smoke.sh` runs those checks, the committed BDF, EEGLAB and XDF fixtures, and, when the sample files are present, each CLI, including a Hannover SCP-ECG record, `test.scp`, the HL7 aECG example, the NeuroKit and OpenSignals tables, an MIT-BIH export round trip, the EEGLAB tutorial dataset, and the XDF example files.

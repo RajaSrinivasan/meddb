@@ -26,9 +26,10 @@ julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml out/
 julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.txt out/opensignals.html
 julia --project=julia julia/scripts/plot_csv.jl data/csv/neurokit/ecg_1000hz.csv out/ecg_csv.html --rate 1000
 julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set out/eeglab.html
+julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf out/lsl.html
 ```
 
-Each format script calls the matching Ada CLI, then `MeddbPlots.plot_recording`. Pass `--start` and `--duration` to choose the exported window. `plot_edf.jl` attaches a sibling `*Hypnogram.edf` when it finds one, and shortens the default window for `.bdf` files. `plot_scp.jl` and `plot_aecg.jl` default to a 10 s window, which covers the Hannover SCP-ECG records and the HL7 aECG example. aECG annotation regions in that window are drawn as overlays. `plot_csv.jl` passes `--rate HZ` through to `meddb-csv` for bare tables. `plot_eeglab.jl` defaults to a 10 s window of the stacked EEG with the dataset's events as markers.
+Each format script calls the matching Ada CLI, then `MeddbPlots.plot_recording`. Pass `--start` and `--duration` to choose the exported window. `plot_edf.jl` attaches a sibling `*Hypnogram.edf` when it finds one, and shortens the default window for `.bdf` files. `plot_scp.jl` and `plot_aecg.jl` default to a 10 s window, which covers the Hannover SCP-ECG records and the HL7 aECG example. aECG annotation regions in that window are drawn as overlays. `plot_csv.jl` passes `--rate HZ` through to `meddb-csv` for bare tables. `plot_eeglab.jl` defaults to a 10 s window of the stacked EEG with the dataset's events as markers. `plot_xdf.jl` shows every numeric XDF stream on one time axis. Channels are named `<stream>/<channel>`, and there is one toolbar button per stream that hides or shows all of its channels. Marker streams are drawn as events.
 
 ### Views
 

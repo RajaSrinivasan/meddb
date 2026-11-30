@@ -35,3 +35,4 @@ data/**/*.csv
 data/**/*.txt
 data/**/*.set
 data/**/*.fdt
+data/**/*.xdf

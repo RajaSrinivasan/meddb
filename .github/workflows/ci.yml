@@ -13,7 +13,7 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnat gprbuild libhdf5-dev libmatio-dev libbiosig-dev libxml2-dev pkg-config curl ca-certificates make build-essential unzip
+          sudo apt-get install -y gnat gprbuild libhdf5-dev libmatio-dev libbiosig-dev libxml2-dev zlib1g-dev pkg-config curl ca-certificates make build-essential unzip
 
       - name: Install Alire
         run: |
@@ -40,6 +40,7 @@ jobs:
           ./bin/test_common
           ./bin/test_csv
           ./bin/test_xdf
+          ./bin/test_acq
           julia --project=julia julia/test/runtests.jl
           julia --project=julia julia/scripts/plot_synthetic.jl /tmp/synthetic.html
           test -s /tmp/synthetic.html
@@ -57,6 +58,7 @@ jobs:
           ./scripts/download_csv.sh
           ./scripts/download_eeglab.sh
           ./scripts/download_xdf.sh
+          ./scripts/download_acq.sh
           ./tests/smoke.sh
           julia --project=julia julia/scripts/plot_wfdb.jl data/wfdb/mitdb/100 /tmp/mitdb100.html
           julia --project=julia julia/scripts/plot_edf.jl data/edf/sleep-edfx/SC4001E0-PSG.edf /tmp/psg.html
@@ -70,7 +72,9 @@ jobs:
           julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set /tmp/eeglab.html
           julia --project=julia julia/scripts/plot_xdf.jl data/xdf/minimal.xdf /tmp/xdf_minimal.html
           julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf /tmp/xdf_nk.html
-          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html /tmp/xdf_minimal.html /tmp/xdf_nk.html; do
+          julia --project=julia julia/scripts/plot_acq.jl data/acq/physio-4.4.0-c.acq /tmp/acq_physio.html
+          julia --project=julia julia/scripts/plot_acq.jl data/acq/acqnowledge.acq /tmp/acq_nk.html --duration 20
+          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html /tmp/xdf_minimal.html /tmp/xdf_nk.html /tmp/acq_physio.html /tmp/acq_nk.html; do
             test -s "$f"
             grep -q "Plotly.newPlot" "$f"
           done
@@ -94,6 +98,13 @@ jobs:
           grep -q '"name":"Muse EEG/TP9"' /tmp/xdf_nk.html
           grep -q '"name":"OpenSignals/ECGBIT1"' /tmp/xdf_nk.html
           grep -q '"name":"Muse ACC/X"' /tmp/xdf_nk.html
+          # AcqKnowledge: header names and units, mixed rates, event markers
+          grep -q '"name":"EKG - ERS100C"' /tmp/acq_physio.html
+          grep -q '"units":"mV"' /tmp/acq_physio.html
+          grep -q '"fs":3.90625' /tmp/acq_physio.html
+          grep -q '"label":"Breathe In"' /tmp/acq_physio.html
+          grep -q '"name":"ECG A, X, ECG2-R"' /tmp/acq_nk.html
+          grep -q '"label":"Segment 1"' /tmp/acq_nk.html
 
       - name: EEGLAB fixtures regenerate with this matio
         run: |

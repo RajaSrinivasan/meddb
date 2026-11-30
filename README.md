@@ -23,7 +23,9 @@ Algorithms live in the sibling library [medalg](https://github.com/RajaSrinivasa
 | `crates/meddb_csv` | CSV / TSV / text tables: meddb export round trip, NeuroKit-style tables, OpenSignals (BITalino) text. Pure Ada |
 | `crates/meddb_eeglab` | EEGLAB `.set` (struct read with `libmatio`) and `.fdt` (float32, read in Ada) |
 | `crates/meddb_xdf` | XDF (Lab Streaming Layer) reader: chunk layout, stream-header XML, clock-offset correction and de-jittering. Pure Ada |
-| `tools/meddb-*` | CLIs: `meddb-wfdb`, `meddb-edf`, `meddb-mat`, `meddb-hdf5`, `meddb-scp`, `meddb-aecg`, `meddb-csv`, `meddb-eeglab`, `meddb-xdf` |
+| `crates/meddb_acq` | BIOPAC AcqKnowledge `.acq` reader (revisions 2.x to 5.x, both byte orders, compressed or not), after bioread's format notes. Pure Ada plus `meddb_zlib` |
+| `crates/meddb_zlib` | Thin binding to the system zlib (`uncompress`) |
+| `tools/meddb-*` | CLIs: `meddb-wfdb`, `meddb-edf`, `meddb-mat`, `meddb-hdf5`, `meddb-scp`, `meddb-aecg`, `meddb-csv`, `meddb-eeglab`, `meddb-xdf`, `meddb-acq` |
 | `julia/` | `MeddbPlots` HTML plotter. Planned algorithm overlays: `julia/overlays/` |
 | `docs/PLAN.md` | Remaining meddb work: Phase 4, plot gaps, medalg integration, CI |
 | `scripts/download_*.sh` | Pinned sample downloads and SHA-256 checks |
@@ -56,6 +58,7 @@ Binaries land in `bin/`.
 ./scripts/download_csv.sh
 ./scripts/download_eeglab.sh
 ./scripts/download_xdf.sh
+./scripts/download_acq.sh
 
 bin/meddb-wfdb data/wfdb/mitdb/100 --duration 30 --export /tmp/mitdb100
 julia --project=julia -e 'using Pkg; Pkg.instantiate()'
@@ -69,6 +72,7 @@ julia --project=julia julia/scripts/plot_csv.jl data/csv/neurokit/ecg_1000hz.csv
 julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.txt out/opensignals.html
 julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set out/eeglab.html
 julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf out/lsl.html
+julia --project=julia julia/scripts/plot_acq.jl data/acq/physio-4.4.0-c.acq out/acq.html
 julia --project=julia julia/scripts/plot_synthetic.jl out/synthetic.html
 ```
 
@@ -82,6 +86,8 @@ julia --project=julia julia/scripts/plot_synthetic.jl out/synthetic.html
 
 `meddb-xdf` reads XDF files from Lab Streaming Layer. Time stamps are handled the same way as pyxdf's defaults. Missing stamps are deduced from the nominal rate. ClockOffset chunks are fitted per clock segment, with clock resets detected and a robust fit, and the fit is applied. Regular streams are then de-jittered. Every regularly sampled numeric stream becomes channels named `<stream>/<channel>` at its nominal rate. All of them share one time axis that starts at the earliest stamp in the file; each stream is resampled onto it by linear interpolation, and points outside the stream or inside a gap are NaN. The stream's own sample count, effective rate and time range are printed as `stream:` comments. String streams and irregular numeric streams become annotations. `--list-only` prints the stream table.
 
+`meddb-acq` reads BIOPAC AcqKnowledge files. There is no public specification; the reader follows the header tables of [bioread](https://github.com/uwmadison-chm/bioread) (MIT) and gives the same values as bioread on its whole physio test set (AcqKnowledge 3.8.1 to 5.0.1, plain and compressed) and on the NeuroKit2 example. It handles little- and big-endian (old Mac) files, interleaved uncompressed data and zlib-compressed per-channel data. Each channel keeps its own rate (base rate / divider), so one file can mix 2000, 1000 and 3.9 Hz channels; a window starts on a sample that all loaded channels share, at or just before `--start`, and still reaches the requested end. int16 channels are scaled with the header's scale and offset; float channels are used as stored. Event markers become annotations (sample index / base rate), with the marker's channel and type code when the file has them. Markers whose index lies outside the recording are counted in a comment instead of drawn (the bioread `physio-5.0.1-c.acq` file stores its marker indices shifted by −34304 samples). libbiosig was tried first, as #12 asks: libbiosig 3.9.0 (Debian package) rejects every bioread test file ("invalid channel type" for 3.8.1, "format not supported" for 4.x and 5.x), so the reader does not use it.
+
 `plot_edf.jl` pairs `SC4001E0-PSG.edf` with `SC4001EC-Hypnogram.edf` when that file sits beside it. Open the HTML file in a browser: drag to pan, scroll to zoom, use the channel checkboxes and the overview strip. Long series are min/max decimated until the visible window is short enough to draw every embedded sample.
 
 Issue #2 also mentions one MIMIC-IV-ECG record. That dataset has no single pinned path in the issue, so the WFDB download script stays with MIT-BIH record 100 and PTB-XL `00001_hr`.
@@ -93,4 +99,4 @@ Issue #2 also mentions one MIMIC-IV-ECG record. That dataset has no single pinne
 ./tests/smoke.sh
 ```
 
-`test_common` checks CSV/JSON export, `.hea` parsing, and the default sample window. `test_csv` checks the JSON reader, number parsing and each `meddb-csv` mode, including a mixed-rate export round trip. `test_xdf` checks the XML reader and `meddb-xdf` on the synthetic XDF fixture: values, clock correction, windows, and truncated or damaged files. `tests/smoke.sh` runs those checks, the committed BDF, EEGLAB and XDF fixtures, and, when the sample files are present, each CLI, including a Hannover SCP-ECG record, `test.scp`, the HL7 aECG example, the NeuroKit and OpenSignals tables, an MIT-BIH export round trip, the EEGLAB tutorial dataset, and the XDF example files.
+`test_common` checks CSV/JSON export, `.hea` parsing, and the default sample window. `test_csv` checks the JSON reader, number parsing and each `meddb-csv` mode, including a mixed-rate export round trip. `test_xdf` checks the XML reader and `meddb-xdf` on the synthetic XDF fixture: values, clock correction, windows, and truncated or damaged files. `test_acq` checks `meddb-acq` on two synthetic AcqKnowledge files (one little-endian uncompressed, one big-endian compressed; all values, rates, markers, windows, damaged copies) and, when downloaded, against bioread's values for five physio files. `tests/smoke.sh` runs those checks, the committed BDF, EEGLAB and XDF fixtures, and, when the sample files are present, each CLI, including a Hannover SCP-ECG record, `test.scp`, the HL7 aECG example, the NeuroKit and OpenSignals tables, an MIT-BIH export round trip, the EEGLAB tutorial dataset, the XDF example files, and the AcqKnowledge files named in #12.

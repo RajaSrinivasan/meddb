@@ -32,6 +32,10 @@ Julia plot** acceptance criterion (updated 29 Nov 2026, America/New_York).
 
 Suggested order remains #16, then #12 and #13, then #15, then #14.
 
+Status (29 Nov 2026, America/New_York): #16 CSV and #15 EEGLAB are done in
+Phase 4 PR 2 (`meddb-csv`, `meddb-eeglab`, `plot_csv.jl`, `plot_eeglab.jl`).
+#12, #13 and #14 are open.
+
 ## Julia plot gaps (existing formats)
 
 Closed by the "plot gaps" PR (Phase 4 PR 1):

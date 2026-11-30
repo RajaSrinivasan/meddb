@@ -28,3 +28,14 @@ julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml out/
 Each format script calls the matching Ada CLI, then `MeddbPlots.plot_recording`. Pass `--start` and `--duration` to choose the exported window. `plot_edf.jl` attaches a sibling `*Hypnogram.edf` when it finds one, and shortens the default window for `.bdf` files. `plot_scp.jl` and `plot_aecg.jl` default to a 10 s window, which covers the Hannover SCP-ECG records and the HL7 aECG example. aECG annotation regions in that window are drawn as overlays.
 
 `load_export(prefix)` and `plot_recording(rec; outfile)` are the stable API. A format-specific script should export normalized CSV/JSON and call those two functions rather than parsing the native file in Julia.
+
+## Planned algorithm overlays
+
+`plot_recording` will gain an optional `overlays` argument so detections
+from [medalg](https://github.com/RajaSrinivasan/medalg) (R-peaks, ABP
+onset, systolic and diastolic marks, an optional dicrotic notch, HRV
+beats, quality notes) can be drawn on the same format HTML plots. Format
+scripts will accept `--markers FILE`. See [`overlays/README.md`](overlays/README.md).
+Markers that medalg's sampling-rate gate returned as "not available" are
+omitted and can be mentioned in the status line. This hook is not
+implemented yet.

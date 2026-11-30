@@ -39,6 +39,7 @@ jobs:
           julia --project=julia -e 'using Pkg; Pkg.instantiate()'
           ./bin/test_common
           ./bin/test_csv
+          ./bin/test_xdf
           julia --project=julia julia/test/runtests.jl
           julia --project=julia julia/scripts/plot_synthetic.jl /tmp/synthetic.html
           test -s /tmp/synthetic.html
@@ -55,6 +56,7 @@ jobs:
           ./scripts/download_aecg.sh
           ./scripts/download_csv.sh
           ./scripts/download_eeglab.sh
+          ./scripts/download_xdf.sh
           ./tests/smoke.sh
           julia --project=julia julia/scripts/plot_wfdb.jl data/wfdb/mitdb/100 /tmp/mitdb100.html
           julia --project=julia julia/scripts/plot_edf.jl data/edf/sleep-edfx/SC4001E0-PSG.edf /tmp/psg.html
@@ -66,7 +68,9 @@ jobs:
           julia --project=julia julia/scripts/plot_csv.jl data/csv/neurokit/ecg_1000hz.csv /tmp/csv.html --rate 1000
           julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.txt /tmp/opensignals.html
           julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set /tmp/eeglab.html
-          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html; do
+          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/minimal.xdf /tmp/xdf_minimal.html
+          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf /tmp/xdf_nk.html
+          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html /tmp/xdf_minimal.html /tmp/xdf_nk.html; do
             test -s "$f"
             grep -q "Plotly.newPlot" "$f"
           done
@@ -85,6 +89,11 @@ jobs:
           # EEGLAB events are overlaid on the stacked EEG
           grep -q '"label":"square"' /tmp/eeglab.html
           grep -q '"label":"rt"' /tmp/eeglab.html
+          # XDF: markers overlaid; streams at 256 / 52 / 64 / 1000 Hz on one axis
+          grep -q '"label":"Hello"' /tmp/xdf_minimal.html
+          grep -q '"name":"Muse EEG/TP9"' /tmp/xdf_nk.html
+          grep -q '"name":"OpenSignals/ECGBIT1"' /tmp/xdf_nk.html
+          grep -q '"name":"Muse ACC/X"' /tmp/xdf_nk.html
 
       - name: EEGLAB fixtures regenerate with this matio
         run: |

@@ -6,6 +6,7 @@ cd "$ROOT"
 
 "$ROOT/bin/test_common"
 "$ROOT/bin/test_csv"
+"$ROOT/bin/test_xdf"
 
 run_wfdb() {
   local out
@@ -157,6 +158,35 @@ if [[ -f data/eeglab/eeglab_data.set ]]; then
   grep -q "3904512 bytes = 32 ch x 30504 points x 4" <<<"$out"
   test "$(awk '/^annotations:/{print $2}' <<<"$out")" -gt 0
   grep -q "^sample: FPz=-35.797485 EOG1=2.307844 F3=-26.776726 " <<<"$out"
+fi
+
+# XDF (#13): committed synthetic fixture (tests/fixtures/make_xdf.py).
+out="$("$ROOT/bin/meddb-xdf" tests/fixtures/synthetic.xdf --full)"
+grep -q "format: xdf" <<<"$out"
+grep -q "label=Synth/ch2 units=uV fs=50 n=100" <<<"$out"
+grep -q "^sample: Synth/ch1=1 Synth/ch2=-1000 Slow/flow=0.250000" <<<"$out"
+grep -q "label=stop & go | B" <<<"$out"
+
+if [[ -f data/xdf/minimal.xdf ]]; then
+  out="$("$ROOT/bin/meddb-xdf" data/xdf/minimal.xdf)"
+  grep -q "name=SendDataC type=EEG channels=3 format=int16 nominal_srate=10 samples=9 " <<<"$out"
+  grep -q "name=SendDataString type=StringMarker channels=1 format=string nominal_srate=10 samples=9 " <<<"$out"
+  test "$(awk '/^annotations:/{print $2}' <<<"$out")" -eq 9
+  grep -q "^sample: SendDataC/ch1=12 SendDataC/ch2=22 SendDataC/ch3=32" <<<"$out"
+  out="$("$ROOT/bin/meddb-xdf" data/xdf/clock_resets.xdf --duration 1)"
+  grep -q "name=MyMarkerStream type=Markers channels=1 format=string nominal_srate=0 samples=175 " <<<"$out"
+  grep -q "name=BioSemi type=EEG channels=8 format=float32 nominal_srate=100 samples=27815 .*clock_segments=2" <<<"$out"
+  test "$(awk '/^annotations:/{print $2}' <<<"$out")" -eq 175
+  out="$("$ROOT/bin/meddb-xdf" data/xdf/empty_streams.xdf --duration 1)"
+  grep -q "note=empty stream" <<<"$out"
+fi
+
+if [[ -f data/xdf/labstreaminglayer.xdf ]]; then
+  out="$("$ROOT/bin/meddb-xdf" data/xdf/labstreaminglayer.xdf --duration 1)"
+  grep -q "channels: 19" <<<"$out"
+  grep -q "name=Muse type=EEG channels=5 format=float32 nominal_srate=256 samples=72456 " <<<"$out"
+  grep -q "name=OpenSignals type=98:D3:71:FD:72:BF channels=5 format=float32 nominal_srate=1000 samples=283040 " <<<"$out"
+  grep -q "label=Muse EEG/TP9 units=uV fs=256" <<<"$out"
 fi
 
 echo "smoke checks passed"

@@ -34,17 +34,19 @@ Suggested order remains #16, then #12 and #13, then #15, then #14.
 
 ## Julia plot gaps (existing formats)
 
-These formats already have a working `plot_*.jl` → CLI `--export` →
-`MeddbPlots.plot_recording` path, and CI plots WFDB, Sleep-EDF PSG, CPSC
-MAT, HeartCycle HDF5, Hannover SCP, the HL7 aECG fixture, and synthetic
-data. Remaining gaps:
+Closed by the "plot gaps" PR (Phase 4 PR 1):
 
-| Gap | Why it matters | Suggested work |
-| --- | --- | --- |
-| 12-lead paper-style grid | SCP-ECG, HL7 aECG, and CPSC MAT are 12-lead ECG, but every format currently uses one stacked-trace layout | Optional layout in `MeddbPlots` for 12-lead records; keep the stacked view as the default for other formats |
-| Mixed-rate timebase | Export uses one CSV time column; channels faster than 2000 Hz are skipped unless `--duration` / `--full` (HeartCycle 44.1 kHz PCG is omitted from the default plot) | Document the limit; consider a dual-rate or inset view, or a clearly labeled “not loaded” list in the plot header |
-| BDF plot in CI | `plot_edf.jl` already shortens the default window for `.bdf`, and `tests/smoke.sh` can exercise the CLI when the Biosemi file is present, but `download_edf.sh --quick` skips BDF so CI never writes a BDF HTML plot | Add a CI (or `--quick` plus a tiny BDF fixture) plot of a BDF file |
-| aECG representative-beat overlays | Rhythm-window annotation regions are already drawn; representative-beat annotations from the derived series are printed as comments only | Overlay those derived-beat marks when they fall in the plotted window, or keep the comment-only behavior and state it as accepted |
+| Gap | Resolution |
+| --- | --- |
+| 12-lead paper-style grid | `plot_recording(...; layout=:auto/:ecg12/:stacked)` and `--layout` on the format scripts. Auto picks the 25 mm/s, 10 mm/mV paper view when I, II and V1–V6 are present (SCP-ECG, HL7 aECG, CPSC MAT, PTB-XL WFDB). Limb leads are derived from I and II when missing. |
+| Mixed-rate timebase | `load_export` gives slower channels their native time vector; the header lists channels the CLI did not load (HeartCycle 44.1 kHz). Stacked traces use a per-channel scale. |
+| BDF plot in CI | Committed 7.5 KB synthetic Biosemi BDF (`tests/fixtures/`, generator included) is smoked and plotted in CI. |
+| aECG representative-beat overlays | The aECG reader now loads the `REPRESENTATIVE_BEAT` derived series; the export carries it as `representative_beat`; the plot draws a 3×4 beat panel with the P / QRS / T marks. |
+
+Found and fixed on the way: the libbiosig reader (SCP-ECG and aECG) indexed
+the sample block as if it were row-major, so channels were interleaved. It
+now reads the documented column-major layout; `tests/smoke.sh` checks the
+aECG samples against the XML digits.
 
 ## medalg integration
 
@@ -71,8 +73,7 @@ not here.
 - Keep the existing Ubuntu 24.04 job: bootstrap native libraries,
   `gprbuild -p -P meddb.gpr`, `./bin/test_common`, synthetic and format
   HTML plot checks, `tests/smoke.sh`.
-- Add a BDF HTML plot once a fixture is in the `--quick` or CI path
-  (see the gap table).
+- BDF HTML plot from the committed fixture (done).
 - When medalg is pinned, a job (or a step) should build the pin and, once
   detectors exist, smoke one overlay plot.
 - Phase 4 crates join the aggregate `meddb.gpr` and the CLI smoke script

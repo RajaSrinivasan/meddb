@@ -38,6 +38,7 @@ jobs:
         run: |
           julia --project=julia -e 'using Pkg; Pkg.instantiate()'
           ./bin/test_common
+          julia --project=julia julia/test/runtests.jl
           julia --project=julia julia/scripts/plot_synthetic.jl /tmp/synthetic.html
           test -s /tmp/synthetic.html
           grep -q "Plotly.newPlot" /tmp/synthetic.html
@@ -58,7 +59,19 @@ jobs:
           julia --project=julia julia/scripts/plot_hdf5.jl data/hdf5/heartcycle/CH07_59146237_s0000029.h5 /tmp/heartcycle.html
           julia --project=julia julia/scripts/plot_scp.jl data/scp/hannover/PFE105.scp /tmp/scp.html
           julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml /tmp/aecg.html
-          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html; do
+          julia --project=julia julia/scripts/plot_edf.jl tests/fixtures/synthetic.bdf /tmp/bdf.html
+          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html; do
             test -s "$f"
             grep -q "Plotly.newPlot" "$f"
           done
+          # 12-lead paper view is available for 12-lead ECG formats
+          for f in /tmp/A0001.html /tmp/scp.html /tmp/aecg.html; do
+            grep -q "function drawPaper" "$f"
+            grep -q '"layout":"auto"' "$f"
+          done
+          # aECG representative beat and its P / QRS / T marks are embedded
+          grep -q '"beatAnnotations":\[{' /tmp/aecg.html
+          # mixed-rate: per-channel timebase and the not-loaded 44.1 kHz list
+          grep -q '"notLoaded":\["' /tmp/heartcycle.html
+          grep -q 'PCG (44100.0 Hz' /tmp/heartcycle.html
+          grep -q '"format":"bdf"' /tmp/bdf.html

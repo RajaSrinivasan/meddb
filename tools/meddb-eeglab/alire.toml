@@ -1,0 +1,15 @@
+name = "meddb_eeglab_app"
+description = "CLI reader for EEGLAB .set/.fdt datasets"
+version = "0.1.0-dev"
+licenses = "MIT"
+authors = ["RajaSrinivasan"]
+maintainers = ["RajaSrinivasan <11705140+RajaSrinivasan@users.noreply.github.com>"]
+executables = ["meddb-eeglab"]
+
+[[depends-on]]
+meddb_common = "*"
+meddb_eeglab = "*"
+
+[[pins]]
+meddb_common = { path = "../../crates/meddb_common" }
+meddb_eeglab = { path = "../../crates/meddb_eeglab" }

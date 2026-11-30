@@ -7,6 +7,7 @@ aggregate project Meddb is
       "tools/meddb-scp/meddb_scp.gpr",
       "tools/meddb-aecg/meddb_aecg.gpr",
       "tools/meddb-csv/meddb_csv.gpr",
+      "tools/meddb-eeglab/meddb_eeglab.gpr",
       "tests/test_common.gpr",
       "tests/test_csv.gpr");
 end Meddb;

@@ -344,6 +344,7 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
       button:hover { background: #31445a; }
       button.on { background: #3d5166; border-color: #8fd0ff; }
       label.ch { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+      #streams { display: inline-flex; flex-wrap: wrap; gap: 6px; }
       #status { margin-left: auto; color: #8fd0ff; font-size: 13px; }
       #main { height: 68vh; }
       #overview { height: 18vh; }
@@ -452,6 +453,7 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
 
     const visible = REC.channels.map(() => true);
     const channelBox = document.getElementById("channels");
+    const boxes = [];
     REC.channels.forEach((ch, i) => {
       const label = document.createElement("label");
       label.className = "ch";
@@ -468,7 +470,35 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
         (mixed ? " " + ch.fs + " Hz" : "")));
       label.style.color = COLORS[i % COLORS.length];
       channelBox.appendChild(label);
+      boxes.push(box);
     });
+    // Multi-stream files (XDF) label channels "<stream>/<channel>": one
+    // toggle per stream shows or hides all of its channels.
+    const groupOf = ch => ch.name.includes("/") ? ch.name.slice(0, ch.name.indexOf("/")) : null;
+    const groups = [...new Set(REC.channels.map(groupOf))];
+    if (groups.length > 1 && !groups.includes(null)) {
+      const bar = document.createElement("span");
+      bar.id = "streams";
+      groups.forEach(g => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "on";
+        b.textContent = g;
+        b.title = "show or hide every channel of stream " + g;
+        b.addEventListener("click", () => {
+          const show = !b.classList.contains("on");
+          b.classList.toggle("on", show);
+          REC.channels.forEach((ch, i) => {
+            if (groupOf(ch) === g && boxes[i].checked !== show) {
+              boxes[i].checked = show;
+              boxes[i].dispatchEvent(new Event("change"));
+            }
+          });
+        });
+        bar.appendChild(b);
+      });
+      channelBox.parentNode.insertBefore(bar, channelBox.nextSibling);
+    }
 
     document.getElementById("title").textContent = REC.name + " (" + REC.format + ")";
     document.getElementById("subtitle").textContent =

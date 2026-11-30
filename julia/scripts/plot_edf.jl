@@ -30,5 +30,5 @@ if !any(x -> x in ("--hypnogram", "--annotations"), extra)
         push!(extra, "--hypnogram", hypo)
     end
 end
-cli_export("meddb-edf", args.input, args.output; start=args.start, duration, extra)
+cli_export("meddb-edf", args.input, args.output; start=args.start, duration, extra, layout=args.layout)
 println("wrote ", abspath(args.output))

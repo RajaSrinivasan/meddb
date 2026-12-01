@@ -29,56 +29,66 @@ jobs:
           version: "1.10"
 
       - name: Bootstrap native libraries
-        run: ./scripts/bootstrap_deps.sh
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          ./scripts/bootstrap_deps.sh 2>&1 | tee ci-logs/bootstrap_deps.log
 
       - name: Build
-        run: gprbuild -p -P meddb.gpr
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          gprbuild -p -P meddb.gpr 2>&1 | tee ci-logs/gprbuild.log
 
       - name: Unit tests and synthetic plot
         run: |
-          julia --project=julia -e 'using Pkg; Pkg.instantiate()'
-          ./bin/test_common
-          ./bin/test_csv
-          ./bin/test_xdf
-          ./bin/test_acq
-          ./bin/test_fif
-          julia --project=julia julia/test/runtests.jl
-          julia --project=julia julia/scripts/plot_synthetic.jl /tmp/synthetic.html
+          set -o pipefail
+          mkdir -p ci-logs
+          julia --project=julia -e 'using Pkg; Pkg.instantiate()' 2>&1 | tee ci-logs/julia-instantiate.log
+          ./bin/test_common 2>&1 | tee ci-logs/test_common.log
+          ./bin/test_csv 2>&1 | tee ci-logs/test_csv.log
+          ./bin/test_xdf 2>&1 | tee ci-logs/test_xdf.log
+          ./bin/test_acq 2>&1 | tee ci-logs/test_acq.log
+          ./bin/test_fif 2>&1 | tee ci-logs/test_fif.log
+          julia --project=julia julia/test/runtests.jl 2>&1 | tee ci-logs/julia-runtests.log
+          julia --project=julia julia/scripts/plot_synthetic.jl /tmp/synthetic.html 2>&1 | tee ci-logs/plot_synthetic.log
           test -s /tmp/synthetic.html
           grep -q "Plotly.newPlot" /tmp/synthetic.html
           grep -q "function decimate" /tmp/synthetic.html
 
       - name: Download quick samples and smoke the CLIs
         run: |
-          ./scripts/download_wfdb.sh
-          ./scripts/download_mat.sh
-          ./scripts/download_edf.sh --quick
-          ./scripts/download_hdf5.sh --quick
-          ./scripts/download_scp.sh
-          ./scripts/download_aecg.sh
-          ./scripts/download_csv.sh
-          ./scripts/download_eeglab.sh
-          ./scripts/download_xdf.sh
-          ./scripts/download_acq.sh
-          ./scripts/download_fif.sh
-          ./tests/smoke.sh
-          julia --project=julia julia/scripts/plot_wfdb.jl data/wfdb/mitdb/100 /tmp/mitdb100.html
-          julia --project=julia julia/scripts/plot_edf.jl data/edf/sleep-edfx/SC4001E0-PSG.edf /tmp/psg.html
-          julia --project=julia julia/scripts/plot_mat.jl data/mat/cpsc/A0001.mat /tmp/A0001.html
-          julia --project=julia julia/scripts/plot_hdf5.jl data/hdf5/heartcycle/CH07_59146237_s0000029.h5 /tmp/heartcycle.html
-          julia --project=julia julia/scripts/plot_scp.jl data/scp/hannover/PFE105.scp /tmp/scp.html
-          julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml /tmp/aecg.html
-          julia --project=julia julia/scripts/plot_edf.jl tests/fixtures/synthetic.bdf /tmp/bdf.html
-          julia --project=julia julia/scripts/plot_csv.jl data/csv/neurokit/ecg_1000hz.csv /tmp/csv.html --rate 1000
-          julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.txt /tmp/opensignals.html
-          julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set /tmp/eeglab.html
-          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/minimal.xdf /tmp/xdf_minimal.html
-          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf /tmp/xdf_nk.html
-          julia --project=julia julia/scripts/plot_acq.jl data/acq/physio-4.4.0-c.acq /tmp/acq_physio.html
-          julia --project=julia julia/scripts/plot_acq.jl data/acq/acqnowledge.acq /tmp/acq_nk.html --duration 20
-          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif /tmp/fif_test_raw.html
-          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif.gz /tmp/fif_test_raw_gz.html --duration 2
-          julia --project=julia julia/scripts/plot_fif.jl data/fif/eeg_resting_8min_300hz.fif /tmp/fif_nk.html
+          set -o pipefail
+          mkdir -p ci-logs
+          ./scripts/download_wfdb.sh 2>&1 | tee ci-logs/download_wfdb.log
+          ./scripts/download_mat.sh 2>&1 | tee ci-logs/download_mat.log
+          ./scripts/download_edf.sh --quick 2>&1 | tee ci-logs/download_edf.log
+          ./scripts/download_hdf5.sh --quick 2>&1 | tee ci-logs/download_hdf5.log
+          ./scripts/download_scp.sh 2>&1 | tee ci-logs/download_scp.log
+          ./scripts/download_aecg.sh 2>&1 | tee ci-logs/download_aecg.log
+          ./scripts/download_csv.sh 2>&1 | tee ci-logs/download_csv.log
+          ./scripts/download_eeglab.sh 2>&1 | tee ci-logs/download_eeglab.log
+          ./scripts/download_xdf.sh 2>&1 | tee ci-logs/download_xdf.log
+          ./scripts/download_acq.sh 2>&1 | tee ci-logs/download_acq.log
+          ./scripts/download_fif.sh 2>&1 | tee ci-logs/download_fif.log
+          ./tests/smoke.sh 2>&1 | tee ci-logs/smoke.log
+          julia --project=julia julia/scripts/plot_wfdb.jl data/wfdb/mitdb/100 /tmp/mitdb100.html 2>&1 | tee ci-logs/plot_wfdb.log
+          julia --project=julia julia/scripts/plot_edf.jl data/edf/sleep-edfx/SC4001E0-PSG.edf /tmp/psg.html 2>&1 | tee ci-logs/plot_edf.log
+          julia --project=julia julia/scripts/plot_mat.jl data/mat/cpsc/A0001.mat /tmp/A0001.html 2>&1 | tee ci-logs/plot_mat.log
+          julia --project=julia julia/scripts/plot_hdf5.jl data/hdf5/heartcycle/CH07_59146237_s0000029.h5 /tmp/heartcycle.html 2>&1 | tee ci-logs/plot_hdf5.log
+          julia --project=julia julia/scripts/plot_scp.jl data/scp/hannover/PFE105.scp /tmp/scp.html 2>&1 | tee ci-logs/plot_scp.log
+          julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml /tmp/aecg.html 2>&1 | tee ci-logs/plot_aecg.log
+          julia --project=julia julia/scripts/plot_edf.jl tests/fixtures/synthetic.bdf /tmp/bdf.html 2>&1 | tee ci-logs/plot_bdf.log
+          julia --project=julia julia/scripts/plot_csv.jl data/csv/neurokit/ecg_1000hz.csv /tmp/csv.html --rate 1000 2>&1 | tee ci-logs/plot_csv.log
+          julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.txt /tmp/opensignals.html 2>&1 | tee ci-logs/plot_opensignals.log
+          julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set /tmp/eeglab.html 2>&1 | tee ci-logs/plot_eeglab.log
+          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/minimal.xdf /tmp/xdf_minimal.html 2>&1 | tee ci-logs/plot_xdf_minimal.log
+          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf /tmp/xdf_nk.html 2>&1 | tee ci-logs/plot_xdf_nk.log
+          julia --project=julia julia/scripts/plot_acq.jl data/acq/physio-4.4.0-c.acq /tmp/acq_physio.html 2>&1 | tee ci-logs/plot_acq_physio.log
+          julia --project=julia julia/scripts/plot_acq.jl data/acq/acqnowledge.acq /tmp/acq_nk.html --duration 20 2>&1 | tee ci-logs/plot_acq_nk.log
+          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif /tmp/fif_test_raw.html 2>&1 | tee ci-logs/plot_fif_test_raw.log
+          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif.gz /tmp/fif_test_raw_gz.html --duration 2 2>&1 | tee ci-logs/plot_fif_test_raw_gz.log
+          julia --project=julia julia/scripts/plot_fif.jl data/fif/eeg_resting_8min_300hz.fif /tmp/fif_nk.html 2>&1 | tee ci-logs/plot_fif_nk.log
           for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html /tmp/xdf_minimal.html /tmp/xdf_nk.html /tmp/acq_physio.html /tmp/acq_nk.html /tmp/fif_test_raw.html /tmp/fif_test_raw_gz.html /tmp/fif_nk.html; do
             test -s "$f"
             grep -q "Plotly.newPlot" "$f"
@@ -126,10 +136,33 @@ jobs:
 
       - name: EEGLAB fixtures regenerate with this matio
         run: |
-          tmp="$(mktemp -d)"
-          cc -O2 -Wall tests/fixtures/make_eeglab.c -I/usr/include/hdf5/serial -lmatio -o "$tmp/make_eeglab"
-          "$tmp/make_eeglab" "$tmp"
-          for f in tiny_inline tiny_fdt; do
-            diff <(./bin/meddb-eeglab "tests/fixtures/eeglab/$f.set" --full | grep -v '^source:') \
-                 <(./bin/meddb-eeglab "$tmp/$f.set" --full | grep -v '^source:')
+          set -o pipefail
+          mkdir -p ci-logs
+          {
+            tmp="$(mktemp -d)"
+            cc -O2 -Wall tests/fixtures/make_eeglab.c -I/usr/include/hdf5/serial -lmatio -o "$tmp/make_eeglab"
+            "$tmp/make_eeglab" "$tmp"
+            for f in tiny_inline tiny_fdt; do
+              diff <(./bin/meddb-eeglab "tests/fixtures/eeglab/$f.set" --full | grep -v '^source:') \
+                   <(./bin/meddb-eeglab "$tmp/$f.set" --full | grep -v '^source:')
+            done
+          } 2>&1 | tee ci-logs/eeglab-regen.log
+
+      - name: Collect plot outputs
+        if: always()
+        run: |
+          mkdir -p ci-outputs
+          for f in /tmp/synthetic.html /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html /tmp/xdf_minimal.html /tmp/xdf_nk.html /tmp/acq_physio.html /tmp/acq_nk.html /tmp/fif_test_raw.html /tmp/fif_test_raw_gz.html /tmp/fif_nk.html; do
+            if [ -e "$f" ]; then cp -v "$f" ci-outputs/; fi
           done
+
+      - name: Upload test logs and outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meddb-build
+          path: |
+            ci-logs/
+            ci-outputs/
+          if-no-files-found: warn
+          retention-days: 30

@@ -2,7 +2,7 @@ module MeddbPlots
 
 using JSON
 
-export load_export, plot_recording, synthetic_recording, cli_export, parse_plot_args
+export load_export, load_overlays, plot_recording, synthetic_recording, cli_export, parse_plot_args
 
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const PLOTLY_URL = "https://cdn.plot.ly/plotly-2.35.2.min.js"
@@ -13,6 +13,48 @@ struct Annotation
     label::String
     description::String
 end
+
+"""
+    OverlayMarker(t_s, kind, channel, y)
+
+One algorithm detection. `y` is `nothing` when the marker file omits it; the
+plot then sits the mark on the matched channel's sample at `t_s`.
+"""
+struct OverlayMarker
+    t_s::Float64
+    kind::String
+    channel::String
+    y::Union{Nothing,Float64}
+end
+
+struct OverlaySeries
+    name::String
+    units::String
+    t_s::Vector{Float64}
+    y::Vector{Float64}
+end
+
+struct OverlayBand
+    start_s::Float64
+    end_s::Float64
+    kind::String
+    label::String
+    channel::String
+end
+
+struct Overlays
+    source::String
+    sampling_rate_hz::Float64
+    quality::String
+    notes::Vector{String}
+    markers::Vector{OverlayMarker}
+    series::Vector{OverlaySeries}
+    bands::Vector{OverlayBand}
+end
+
+const NO_OVERLAYS = Overlays("", NaN, "", String[], OverlayMarker[], OverlaySeries[], OverlayBand[])
+
+const LEAD_NAMES = ("I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6")
 
 """
     Channel(name, units, fs, y[, t[, kind, hidden]])
@@ -227,6 +269,166 @@ function load_export(prefix::AbstractString)
     )
 end
 
+function _lead_key(name::AbstractString)
+    head = first(split(strip(name), '@'))
+    s = uppercase(head)
+    if startswith(s, "MDC_ECG_LEAD_")
+        s = s[length("MDC_ECG_LEAD_")+1:end]
+    end
+    if startswith(s, "LEAD")
+        s = lstrip(s[5:end], ['_', '-', ' '])
+    end
+    if s in ("AVR", "AVL", "AVF")
+        s = "a" * s[2:end]
+    end
+    return s
+end
+
+"""
+    match_channels(rec, name) -> indices
+
+1-based indexes of channels a marker `name` belongs on:
+
+1. exact label
+2. case-insensitive label
+3. the part after the last `/` (XDF `<stream>/<channel>`)
+4. the label before `@` on a duplicate-export column (`ECG` matches `ECG@500Hz`)
+5. the same ECG lead key (`I`, `II`, `V1`, …), including `MDC_ECG_LEAD_*`
+
+An empty name matches nothing. A name that matches no channel is left
+undrawn; the plot does not invent a channel for it.
+"""
+function match_channels(rec::Recording, name::AbstractString)
+    wanted = strip(name)
+    isempty(wanted) && return Int[]
+    exact = Int[]
+    folded = Int[]
+    for (i, ch) in enumerate(rec.channels)
+        ch.name == wanted && push!(exact, i)
+        lowercase(ch.name) == lowercase(wanted) && push!(folded, i)
+    end
+    !isempty(exact) && return exact
+    !isempty(folded) && return folded
+    tail = Int[]
+    for (i, ch) in enumerate(rec.channels)
+        slash = findlast('/', ch.name)
+        part = slash === nothing ? ch.name : ch.name[slash+1:end]
+        if part == wanted || lowercase(part) == lowercase(wanted)
+            push!(tail, i)
+        end
+    end
+    !isempty(tail) && return tail
+    # Export renames duplicate labels to "ECG@500Hz". A marker that names
+    # the label still belongs on every one of those columns.
+    prefixed = Int[]
+    for (i, ch) in enumerate(rec.channels)
+        at = findfirst('@', ch.name)
+        at === nothing && continue
+        label = ch.name[1:at-1]
+        if label == wanted || lowercase(label) == lowercase(wanted)
+            push!(prefixed, i)
+        end
+    end
+    !isempty(prefixed) && return prefixed
+    key = _lead_key(wanted)
+    key in LEAD_NAMES || return Int[]
+    leads = Int[]
+    for (i, ch) in enumerate(rec.channels)
+        _lead_key(ch.name) == key && push!(leads, i)
+    end
+    return leads
+end
+
+function _string_list(value, what::AbstractString)
+    value === nothing && return String[]
+    value isa AbstractVector || error("$what must be an array")
+    return String[string(item) for item in value]
+end
+
+function _float_list(value, what::AbstractString)
+    value === nothing && return Float64[]
+    value isa AbstractVector || error("$what must be an array")
+    return Float64[Float64(item) for item in value]
+end
+
+function _optional_float(item::AbstractDict, key::AbstractString)
+    haskey(item, key) || return nothing
+    value = item[key]
+    value === nothing && return nothing
+    return Float64(value)
+end
+
+"""
+    load_overlays(path)
+
+Read a medalg marker file. The schema is owned by medalg `plots/README.md`
+and copied in `julia/overlays/README.md`. Missing `markers`, `series`,
+`bands`, `notes`, `source`, and `quality` are empty. A marker without `y`
+stores `nothing` so the plot samples the channel. This loader does not add
+markers the file omitted: a dicrotic notch the sampling-rate gate did not
+return stays out, and its explanation belongs in `notes`.
+"""
+function _items(raw::AbstractDict, key::AbstractString)
+    value = get(raw, key, nothing)
+    value === nothing && return Any[]
+    value isa AbstractVector || error("$key must be an array")
+    return value
+end
+
+function load_overlays(path::AbstractString)
+    raw = JSON.parsefile(path)
+    raw isa AbstractDict || error("marker file must be a JSON object: $path")
+    rate = _optional_float(raw, "sampling_rate_hz")
+    markers = OverlayMarker[]
+    for item in _items(raw, "markers")
+        item isa AbstractDict || error("marker entry must be an object")
+        haskey(item, "t_s") || error("marker is missing t_s")
+        push!(markers, OverlayMarker(
+            Float64(item["t_s"]),
+            string(get(item, "kind", "")),
+            string(get(item, "channel", "")),
+            _optional_float(item, "y"),
+        ))
+    end
+    series = OverlaySeries[]
+    for item in _items(raw, "series")
+        item isa AbstractDict || error("series entry must be an object")
+        t = _float_list(get(item, "t_s", nothing), "series t_s")
+        y = _float_list(get(item, "y", nothing), "series y")
+        length(t) == length(y) || error("series $(get(item, "name", "")) t_s and y differ in length")
+        push!(series, OverlaySeries(string(get(item, "name", "")), string(get(item, "units", "")), t, y))
+    end
+    bands = OverlayBand[]
+    for item in _items(raw, "bands")
+        item isa AbstractDict || error("band entry must be an object")
+        haskey(item, "start_s") && haskey(item, "end_s") || error("band is missing start_s or end_s")
+        start_s = Float64(item["start_s"])
+        end_s = Float64(item["end_s"])
+        end_s >= start_s || error("band end_s is before start_s")
+        push!(bands, OverlayBand(
+            start_s, end_s,
+            string(get(item, "kind", "")),
+            string(get(item, "label", "")),
+            string(get(item, "channel", "")),
+        ))
+    end
+    return Overlays(
+        string(get(raw, "source", "")),
+        rate === nothing ? NaN : rate,
+        string(get(raw, "quality", "")),
+        _string_list(get(raw, "notes", nothing), "notes"),
+        markers,
+        series,
+        bands,
+    )
+end
+
+function _overlay_comment(names::Vector{String}, tag::AbstractString)
+    safe = [replace(name, "--" => "-") for name in names]
+    body = isempty(safe) ? "" : " " * join(safe, " | ") * " "
+    return "<!-- $tag:$body-->"
+end
+
 """
     synthetic_recording(; n=80_000, fs=500.0)
 
@@ -262,7 +464,49 @@ end
 
 _jsnum(v) = isfinite(v) ? v : nothing
 
-function _payload(rec::Recording, max_points::Int, layout::Symbol)
+function _overlay_payload(rec::Recording, overlays::Overlays)
+    marker_rows = Dict{String,Any}[]
+    for marker in overlays.markers
+        idxs = match_channels(rec, marker.channel)
+        push!(marker_rows, Dict{String,Any}(
+            "t_s" => marker.t_s,
+            "kind" => marker.kind,
+            "channel" => marker.channel,
+            "y" => marker.y === nothing ? nothing : _jsnum(marker.y),
+            "channels" => [i - 1 for i in idxs],
+        ))
+    end
+    band_rows = Dict{String,Any}[]
+    for band in overlays.bands
+        idxs = isempty(strip(band.channel)) ? Int[] : match_channels(rec, band.channel)
+        push!(band_rows, Dict{String,Any}(
+            "start_s" => band.start_s,
+            "end_s" => band.end_s,
+            "kind" => band.kind,
+            "label" => band.label,
+            "channel" => band.channel,
+            "channels" => [i - 1 for i in idxs],
+        ))
+    end
+    return Dict{String,Any}(
+        "source" => overlays.source,
+        "sampling_rate_hz" => _jsnum(overlays.sampling_rate_hz),
+        "quality" => overlays.quality,
+        "notes" => overlays.notes,
+        "markers" => marker_rows,
+        "series" => [
+            Dict(
+                "name" => series.name,
+                "units" => series.units,
+                "t_s" => [_jsnum(x) for x in series.t_s],
+                "y" => [_jsnum(v) for v in series.y],
+            ) for series in overlays.series
+        ],
+        "bands" => band_rows,
+    )
+end
+
+function _payload(rec::Recording, max_points::Int, layout::Symbol, overlays::Overlays)
     return Dict(
         "name" => rec.name,
         "format" => rec.format,
@@ -302,6 +546,7 @@ function _payload(rec::Recording, max_points::Int, layout::Symbol)
                  "label" => a.label, "description" => a.description)
             for a in rec.beat_annotations
         ],
+        "overlays" => _overlay_payload(rec, overlays),
     )
 end
 
@@ -328,14 +573,40 @@ resampled. Channels the CLI did not load are listed in the header.
 
 A representative beat (HL7 aECG derived series) is drawn as a 3×4 panel of
 beat waveforms on ECG paper with its P / QRS / T marks overlaid.
+
+`overlays` is a medalg marker file loaded with `load_overlays` (default: none).
+Markers are drawn on the channels `match_channels` selects, in both the stacked
+view and the 12-lead paper view. A marker whose channel is not in this
+recording is not drawn. Series are extra dashed traces. Bands with no channel
+shade the full height; a band with a channel shades that channel only.
+`quality` and `notes` are shown in the header and the status line. Nothing is
+added for a kind the file left out, so a dicrotic notch the sampling-rate gate
+did not return stays off the plot while its note can still be shown.
 """
 function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int=2000,
-                        layout::Symbol=:auto)
+                        layout::Symbol=:auto, overlays::Overlays=NO_OVERLAYS)
     layout in (:auto, :stacked, :ecg12) || error("layout must be :auto, :stacked or :ecg12")
     isempty(rec.channels) && error("recording has no channels to plot")
     isempty(rec.time) && error("recording has no samples to plot")
     plotly = ensure_plotly()
-    data = JSON.json(_payload(rec, max_points, layout))
+    data = JSON.json(_payload(rec, max_points, layout, overlays))
+    bound = String[]
+    unmatched = String[]
+    for marker in overlays.markers
+        idxs = match_channels(rec, marker.channel)
+        if isempty(idxs)
+            if !isempty(strip(marker.channel)) && !(marker.channel in unmatched)
+                push!(unmatched, marker.channel)
+            end
+        else
+            for i in idxs
+                name = rec.channels[i].name
+                name in bound || push!(bound, name)
+            end
+        end
+    end
+    bound_comment = _overlay_comment(bound, "overlay-bound")
+    unmatched_comment = _overlay_comment(unmatched, "overlay-unmatched")
     html = """
     <!DOCTYPE html>
     <html lang="en">
@@ -370,6 +641,7 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
       <h1 id="title"></h1>
       <p id="subtitle"></p>
       <p id="notloaded" class="warn"></p>
+      <p id="overlays" class="warn"></p>
     </header>
     <div id="toolbar">
       <span id="channels"></span>
@@ -385,6 +657,8 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
     <div id="paper"></div>
     <h2 id="beatTitle">Representative beat (derived series) with P / QRS / T marks</h2>
     <div id="beat"></div>
+    $(bound_comment)
+    $(unmatched_comment)
     <script>
     const REC = $data;
     const COLORS = ["#4cc2ff","#ffb020","#3dd68c","#ff6b6b","#c084fc","#f472b6","#a3e635","#38bdf8","#fb7185","#facc15","#22d3ee","#e879f9"];
@@ -463,6 +737,18 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
     if (!visible.some(v => v)) visible.fill(true);
     const offsets = [];
     let cursor = 0;
+    let stackTop = 1;
+    const seriesBands = ((REC.overlays && REC.overlays.series) || []).map(s => {
+      let min = Infinity, max = -Infinity;
+      (s.y || []).forEach(v => {
+        if (!finite(v)) return;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      });
+      if (!isFinite(min)) return {mid: 0, span: 1};
+      return {mid: (min + max) / 2, span: max > min ? max - min : 1};
+    });
+    let seriesSlots = seriesBands.map(() => 0);
     function restack() {
       cursor = 0;
       for (let i = REC.channels.length - 1; i >= 0; i--) {
@@ -470,6 +756,12 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
         if (visible[i]) cursor += 1.35;
       }
       if (cursor === 0) cursor = 1.35;
+      stackTop = cursor;
+      seriesSlots = seriesBands.map(() => {
+        const slot = stackTop + 0.5;
+        stackTop += 1.35;
+        return slot;
+      });
     }
     restack();
 
@@ -535,6 +827,20 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
         "Not loaded in this export: " + REC.notLoaded.join("; ") +
         ". Re-export with --duration or --full to include them.";
     }
+    const ov = REC.overlays || {};
+    const ovNotes = (ov.notes || []).filter(Boolean);
+    const ovMarkers = ov.markers || [];
+    const ovBound = ovMarkers.filter(m => (m.channels || []).length).length;
+    if (ov.source || ov.quality || ovNotes.length || ovMarkers.length || (ov.series || []).length || (ov.bands || []).length) {
+      let line = "Algorithm overlays";
+      if (ov.source) line += " · " + ov.source;
+      if (ov.quality) line += " · quality " + ov.quality;
+      if (finite(ov.sampling_rate_hz)) line += " · " + ov.sampling_rate_hz + " Hz";
+      line += " · " + ovBound + " of " + ovMarkers.length + " marker(s) on a channel in this recording";
+      if ((ov.series || []).length) line += " · series " + ov.series.map(s => s.name).filter(Boolean).join(", ");
+      if (ovNotes.length) line += " · " + ovNotes.join("; ");
+      document.getElementById("overlays").textContent = line;
+    }
 
     function shifted(y, i) {
       const b = bands[i];
@@ -575,15 +881,135 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
         hoverinfo: "text",
         showlegend: false
       });
+      overlayMarkerTraces(a, b).forEach(tr => traces.push(tr));
+      overlaySeriesTraces(a, b).forEach(tr => traces.push(tr));
       return [traces, decimated];
     }
 
+    const OVERLAY_KINDS = ["r_peak", "onset", "systolic", "diastolic", "dicrotic", "qrs", "t_end", "j_point"];
+    function kindStyle(kind) {
+      const table = {
+        r_peak: {color: "#ff5d73", symbol: "triangle-up", size: 11},
+        onset: {color: "#4cc2ff", symbol: "circle", size: 9},
+        systolic: {color: "#ffb020", symbol: "triangle-up", size: 10},
+        diastolic: {color: "#3dd68c", symbol: "triangle-down", size: 10},
+        dicrotic: {color: "#c084fc", symbol: "diamond", size: 9},
+        qrs: {color: "#ff6b6b", symbol: "x", size: 10},
+        t_end: {color: "#3dd68c", symbol: "x", size: 9},
+        j_point: {color: "#facc15", symbol: "diamond-open", size: 9}
+      };
+      return table[kind] || {color: "#ffe08a", symbol: "circle-open", size: 9};
+    }
+    function sampleAt(ch, t) {
+      const x = ch.x;
+      if (!x.length) return null;
+      let i = indexAt(x, t);
+      if (i >= x.length) i = x.length - 1;
+      let best = -1, bestD = Infinity;
+      for (let k = Math.max(0, i - 1); k <= Math.min(x.length - 1, i + 1); k++) {
+        if (!finite(ch.y[k])) continue;
+        const d = Math.abs(x[k] - t);
+        if (d < bestD) { bestD = d; best = k; }
+      }
+      return best < 0 ? null : ch.y[best];
+    }
+    function toStacked(i, physical) {
+      const b = bands[i];
+      return (physical - b.mid) / b.span + offsets[i];
+    }
+    // One trace per kind so pan/zoom restyle keeps a stable trace count.
+    // Markers whose channel did not match this recording are omitted: the
+    // file's sampling-rate gate already left those detections out, and a
+    // name that is not in the recording is not drawn on some other channel.
+    function overlayMarkerTraces(a, b) {
+      const markers = (REC.overlays && REC.overlays.markers) || [];
+      const keys = OVERLAY_KINDS.concat(["other"]);
+      const groups = {};
+      keys.forEach(k => { groups[k] = {x: [], y: [], text: [], custom: []}; });
+      markers.forEach(m => {
+        if (m.t_s < a || m.t_s > b) return;
+        const idxs = m.channels || [];
+        if (!idxs.length) return;
+        const key = Object.prototype.hasOwnProperty.call(groups, m.kind) && m.kind !== "other" ? m.kind : "other";
+        const g = groups[key];
+        idxs.forEach(i => {
+          if (!visible[i]) return;
+          const physical = finite(m.y) ? m.y : sampleAt(REC.channels[i], m.t_s);
+          if (!finite(physical)) return;
+          g.x.push(m.t_s);
+          g.y.push(toStacked(i, physical));
+          g.text.push(m.kind + (m.channel ? " " + m.channel : ""));
+          g.custom.push(physical);
+        });
+      });
+      return keys.map(k => {
+        const g = groups[k];
+        const st = kindStyle(k);
+        return {
+          type: "scatter",
+          mode: g.x.length && g.x.length <= 40 ? "markers+text" : "markers",
+          name: "overlay " + k,
+          x: g.x, y: g.y, text: g.text, customdata: g.custom,
+          textposition: "top center",
+          textfont: {size: 10, color: st.color},
+          marker: {color: st.color, size: st.size, symbol: st.symbol},
+          hovertemplate: "%{text} %{customdata:.4g}<extra></extra>",
+          showlegend: false
+        };
+      });
+    }
+    function overlaySeriesTraces(a, b) {
+      const series = (REC.overlays && REC.overlays.series) || [];
+      return series.map((s, n) => {
+        const xs = [], ys = [], custom = [];
+        const sb = seriesBands[n];
+        const slot = seriesSlots[n];
+        for (let i = 0; i < (s.t_s || []).length; i++) {
+          const t = s.t_s[i], v = s.y[i];
+          if (!finite(t) || t < a || t > b || !finite(v)) continue;
+          xs.push(t);
+          custom.push(v);
+          ys.push((v - sb.mid) / sb.span + slot);
+        }
+        return {
+          type: "scatter",
+          mode: "lines+markers",
+          name: s.name || "series",
+          x: xs, y: ys, customdata: custom, text: [],
+          line: {color: COLORS[(REC.channels.length + n) % COLORS.length], width: 1.5, dash: "dot"},
+          marker: {size: 7, symbol: "circle-open"},
+          hovertemplate: (s.name || "series") + " %{customdata:.4g} " + (s.units || "") + "<extra></extra>",
+          showlegend: false
+        };
+      });
+    }
+
     function shapesFor() {
-      return REC.annotations.filter(m => m.duration > 0).map(m => ({
+      const shapes = REC.annotations.filter(m => m.duration > 0).map(m => ({
         type: "rect", xref: "x", yref: "paper",
         x0: m.onset, x1: m.onset + m.duration, y0: 0, y1: 1,
         fillcolor: "rgba(255, 196, 80, 0.16)", line: {width: 0}, layer: "below"
       }));
+      ((REC.overlays && REC.overlays.bands) || []).forEach(b => {
+        const color = b.kind === "af" ? "rgba(255, 90, 120, 0.18)" : "rgba(120, 170, 255, 0.16)";
+        if (!b.channel) {
+          shapes.push({
+            type: "rect", xref: "x", yref: "paper",
+            x0: b.start_s, x1: b.end_s, y0: 0, y1: 1,
+            fillcolor: color, line: {width: 0}, layer: "below"
+          });
+          return;
+        }
+        (b.channels || []).forEach(i => {
+          if (!visible[i]) return;
+          shapes.push({
+            type: "rect", xref: "x", yref: "y",
+            x0: b.start_s, x1: b.end_s, y0: offsets[i] - 0.55, y1: offsets[i] + 0.55,
+            fillcolor: color, line: {width: 0}, layer: "below"
+          });
+        });
+      });
+      return shapes;
     }
 
     const initialSpan = Math.min(10, t1 - t0);
@@ -600,6 +1026,11 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
       xaxis: {title: "Time (s)", range: [view0, view1], gridcolor: "#243140", zeroline: false},
       yaxis: {title: "stacked (per-channel scale)", gridcolor: "#243140", zeroline: false, showticklabels: false},
       shapes: shapesFor(),
+      annotations: ((REC.overlays && REC.overlays.bands) || []).filter(b => !b.channel || (b.channels || []).length).map(b => ({
+        x: b.start_s, y: 1, yref: "paper", text: b.label || b.kind || "band",
+        showarrow: false, xanchor: "left", yanchor: "bottom",
+        font: {size: 11, color: "#ffb0c0"}
+      })),
       showlegend: false,
       dragmode: "pan"
     };
@@ -629,7 +1060,7 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
       font: {color: "#e8eef4"},
       margin: {l: 50, r: 20, t: 4, b: 30},
       xaxis: {range: [t0, t1], gridcolor: "#243140", title: "overview"},
-      yaxis: {visible: false, range: [0, cursor || 1]},
+      yaxis: {visible: false, range: [0, stackTop || 1]},
       shapes: overviewShapes(),
       showlegend: false
     }, {responsive: true, displayModeBar: false, displaylogo: false});
@@ -638,10 +1069,15 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
       let fast = REC.channels[0];
       REC.channels.forEach(ch => { if (ch.fs > fast.fs) fast = ch; });
       const shown = Math.max(0, indexAt(fast.x, to) - indexAt(fast.x, from));
+      const o = REC.overlays || {};
+      const noteText = (o.notes || []).filter(Boolean).join("; ");
+      const overlayNote = (o.quality || noteText)
+        ? " · overlays" + (o.quality ? " " + o.quality : "") + (noteText ? " · " + noteText : "")
+        : "";
       document.getElementById("status").textContent =
         (paperMode ? "12-lead paper 25 mm/s 10 mm/mV" : (decimated ? "decimated overview" : "full resolution")) +
         " · " + shown + " of " + fast.x.length + " samples" + (mixed ? " at " + fast.fs + " Hz" : "") + " · " +
-        from.toFixed(3) + "–" + to.toFixed(3) + " s";
+        from.toFixed(3) + "–" + to.toFixed(3) + " s" + overlayNote;
     }
 
     // ---- 12-lead ECG paper ------------------------------------------------
@@ -752,6 +1188,32 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
         notes.push({x: 0.05, y: lane + 0.35, text: "annotations: P (blue) · QRS (red) · T / other (green) · " + shortCount + " in view",
           showarrow: false, xanchor: "left", yanchor: "bottom", font: {color: "#404040", size: 10}});
       }
+      // Algorithm markers that landed on a lead: a tick in that lead's column,
+      // and on the rhythm strip when the lead is II. Kinds the marker file
+      // omitted (a dicrotic notch the fs gate did not return) are not drawn.
+      ((REC.overlays && REC.overlays.markers) || []).forEach(m => {
+        if (m.t_s < start || m.t_s > start + PAGE_S) return;
+        const idxs = m.channels || [];
+        if (!idxs.length) return;
+        const leads = idxs.map(i => leadKey(REC.channels[i].name)).filter(k => LEADS.includes(k));
+        if (!leads.length) return;
+        const x = m.t_s - start;
+        const col = kindStyle(m.kind).color;
+        const tick = (x0, y0, y1) => {
+          sep.push({type: "line", xref: "x", yref: "y", x0: x0, x1: x0, y0: y0, y1: y1,
+            line: {color: col, width: 1.6}});
+        };
+        if (leads.includes("II")) tick(x, rbase - 0.15, rbase + 1.15);
+        ROWS.forEach((row, r) => {
+          const base = -r * ROW_MV;
+          row.forEach((lead, c) => {
+            if (!leads.includes(lead)) return;
+            const a = c * COL_S, bcol = (c + 1) * COL_S;
+            if (x < a || x >= bcol) return;
+            tick(x, base - 0.35, base + 1.15);
+          });
+        });
+      });
       const [xa, ya] = paperAxes([-0.5, PAGE_S], [rbase - 2.3, 2], "x");
       Plotly.react("paper", traces, {
         paper_bgcolor: "#fff6f6", plot_bgcolor: "#fff6f6", font: {color: "#202020"},
@@ -843,10 +1305,12 @@ function plot_recording(rec::Recording; outfile::AbstractString, max_points::Int
       ignoreRelayout = true;
       const gm = document.getElementById("main").layout, go = document.getElementById("overview").layout;
       Promise.all([
-        Plotly.react("main", built[0], Object.assign({}, gm,
-          {yaxis: Object.assign({}, gm.yaxis, {autorange: true})})),
+        Plotly.react("main", built[0], Object.assign({}, gm, {
+          yaxis: Object.assign({}, gm.yaxis, {autorange: true}),
+          shapes: shapesFor()
+        })),
         Plotly.react("overview", overviewTracesNow(), Object.assign({}, go,
-          {yaxis: Object.assign({}, go.yaxis, {range: [0, cursor || 1]})}))
+          {yaxis: Object.assign({}, go.yaxis, {range: [0, stackTop || 1]})}))
       ]).then(() => { ignoreRelayout = false; });
       if (!paperMode) setStatus(built[1], view0, view1);
     }
@@ -922,18 +1386,19 @@ end
 function parse_plot_args(args; default_duration::Float64=30.0)
     if length(args) < 2
         error("usage: INPUT OUTPUT.html [--start SEC] [--duration SEC] [--layout auto|stacked|ecg12] " *
-              "[--hypnogram FILE] [--hea FILE] [--rate HZ]")
+              "[--markers FILE] [--hypnogram FILE] [--hea FILE] [--rate HZ]")
     end
     input = args[1]
     output = args[2]
     start = 0.0
     duration = default_duration
     layout = :auto
+    markers = ""
     extra = String[]
     i = 3
     while i <= length(args)
         flag = args[i]
-        if flag in ("--start", "--duration", "--hypnogram", "--hea", "--annotations", "--layout", "--rate")
+        if flag in ("--start", "--duration", "--hypnogram", "--hea", "--annotations", "--layout", "--rate", "--markers")
             i + 1 <= length(args) || error("$flag needs a value")
             if flag == "--start"
                 start = parse(Float64, args[i + 1])
@@ -942,6 +1407,8 @@ function parse_plot_args(args; default_duration::Float64=30.0)
             elseif flag == "--layout"
                 layout = Symbol(args[i + 1])
                 layout in (:auto, :stacked, :ecg12) || error("--layout must be auto, stacked or ecg12")
+            elseif flag == "--markers"
+                markers = args[i + 1]
             else
                 push!(extra, flag == "--annotations" ? "--hypnogram" : flag, args[i + 1])
             end
@@ -950,13 +1417,13 @@ function parse_plot_args(args; default_duration::Float64=30.0)
             error("unknown argument $flag")
         end
     end
-    return (; input, output, start, duration, layout, extra)
+    return (; input, output, start, duration, layout, markers, extra)
 end
 
 function cli_export(tool::AbstractString, input::AbstractString, outfile::AbstractString;
                     start::Float64=0.0, duration::Float64=30.0,
                     pass_duration::Bool=true, extra::Vector{String}=String[],
-                    layout::Symbol=:auto)
+                    layout::Symbol=:auto, markers::AbstractString="")
     bin = joinpath(ROOT, "bin", tool)
     isfile(bin) || error("missing $bin — build the Ada tools with alr build or gprbuild -P meddb.gpr")
     dir = mktempdir()
@@ -968,7 +1435,8 @@ function cli_export(tool::AbstractString, input::AbstractString, outfile::Abstra
     append!(argv, extra)
     run(Cmd(argv))
     rec = load_export(prefix)
-    plot_recording(rec; outfile, layout)
+    overlays = isempty(strip(markers)) ? NO_OVERLAYS : load_overlays(markers)
+    plot_recording(rec; outfile, layout, overlays)
     return outfile
 end
 

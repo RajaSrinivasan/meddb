@@ -53,6 +53,29 @@ grep -q "channels: 3" <<<"$out"
 grep -q "label=Fp1 units=uV fs=256 n=1024" <<<"$out"
 grep -q "label=Resp units=mV fs=32 n=128" <<<"$out"
 
+# medalg pin: the skeleton has no detector bodies, so meddb-markers must
+# read the export and refuse to invent a marker file.
+echo "meddb-markers stub (pinned medalg has no detectors yet)"
+ver="$("$ROOT/bin/meddb-markers" --version)"
+grep -q "0.1.0-dev" <<<"$ver"
+tmp="$(mktemp -d)"
+"$ROOT/bin/meddb-edf" tests/fixtures/synthetic.bdf --duration 1 --export "$tmp/bdf" >/dev/null
+out="$("$ROOT/bin/meddb-markers" "$tmp/bdf" --channel Fp1 --detector r_peaks --output "$tmp/markers.json")"
+grep -q "TODO(medalg Phase A)" <<<"$out"
+grep -q "TODO(medalg Phase B)" <<<"$out"
+grep -q "markers: not-written" <<<"$out"
+grep -q "channel: Fp1" <<<"$out"
+test ! -e "$tmp/markers.json"
+if "$ROOT/bin/meddb-markers" "$tmp/bdf" --channel missing --detector r_peaks >/dev/null 2>&1; then
+  echo "meddb-markers accepted an unknown channel" >&2
+  exit 1
+fi
+if "$ROOT/bin/meddb-markers" "$tmp/bdf" --channel Fp1 --detector notch >/dev/null 2>&1; then
+  echo "meddb-markers accepted an unknown detector" >&2
+  exit 1
+fi
+rm -rf "$tmp"
+
 if [[ -f data/mat/cpsc/A0001.mat ]]; then
   out="$("$ROOT/bin/meddb-mat" data/mat/cpsc/A0001.mat --duration 0.1)"
   grep -q "fs=500" <<<"$out"

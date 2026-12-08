@@ -1,0 +1,41 @@
+{
+  "source": "overlay-fixture",
+  "sampling_rate_hz": 125,
+  "quality": "degraded",
+  "notes": [
+    "dicrotic notch not available: fs=125 Hz, low confidence"
+  ],
+  "markers": [
+    {"t_s": 1.20, "kind": "r_peak", "channel": "ECG"},
+    {"t_s": 1.23, "kind": "onset", "channel": "ABP", "y": 72.0},
+    {"t_s": 1.31, "kind": "systolic", "channel": "ABP", "y": 128.0},
+    {"t_s": 1.55, "kind": "diastolic", "channel": "ABP", "y": 70.0},
+    {"t_s": 0.40, "kind": "r_peak", "channel": "MLII"},
+    {"t_s": 0.42, "kind": "r_peak", "channel": "V1"},
+    {"t_s": 0.45, "kind": "r_peak", "channel": "I"},
+    {"t_s": 0.48, "kind": "qrs", "channel": "II"},
+    {"t_s": 0.50, "kind": "t_end", "channel": "V2"},
+    {"t_s": 0.52, "kind": "j_point", "channel": "V5"},
+    {"t_s": 0.55, "kind": "r_peak", "channel": "EEG Fpz-Cz"},
+    {"t_s": 0.35, "kind": "r_peak", "channel": "Fp1"},
+    {"t_s": 0.60, "kind": "onset", "channel": "Resp"},
+    {"t_s": 0.40, "kind": "r_peak", "channel": "A2"},
+    {"t_s": 0.40, "kind": "r_peak", "channel": "FPz"},
+    {"t_s": 0.30, "kind": "r_peak", "channel": "SendDataC/ch1"},
+    {"t_s": 0.40, "kind": "r_peak", "channel": "Muse EEG/TP9"},
+    {"t_s": 0.40, "kind": "r_peak", "channel": "EKG - ERS100C"},
+    {"t_s": 0.40, "kind": "r_peak", "channel": "ECG A, X, ECG2-R"},
+    {"t_s": 0.40, "kind": "r_peak", "channel": "EEG 001"},
+    {"t_s": 0.40, "kind": "r_peak", "channel": "FP1"},
+    {"t_s": 0.40, "kind": "onset", "channel": "Flow"},
+    {"t_s": 0.40, "kind": "r_peak", "channel": "Oz"},
+    {"t_s": 0.30, "kind": "onset", "channel": "Synth/ch1"},
+    {"t_s": 0.40, "kind": "systolic", "channel": "PPG", "y": 1.0}
+  ],
+  "series": [
+    {"name": "HR", "units": "bpm", "t_s": [0.35, 1.23], "y": [72.0, 74.0]}
+  ],
+  "bands": [
+    {"start_s": 0.20, "end_s": 1.50, "kind": "af", "label": "AF"}
+  ]
+}

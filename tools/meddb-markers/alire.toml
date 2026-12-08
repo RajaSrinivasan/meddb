@@ -1,0 +1,20 @@
+name = "meddb_markers_app"
+description = "Run a medalg detector on a meddb export and write marker JSON"
+version = "0.1.0-dev"
+licenses = "MIT"
+authors = ["RajaSrinivasan"]
+maintainers = ["RajaSrinivasan <11705140+RajaSrinivasan@users.noreply.github.com>"]
+executables = ["meddb-markers"]
+
+[[depends-on]]
+meddb_common = "*"
+meddb_csv = "*"
+# Path pin until medalg is on the Alire index. Commit locked by
+# scripts/fetch_medalg.sh: 5746ecb6ad7a749fe425b9d8acfa033f868cf491
+# (skeleton: Medalg.Tree_Version only; Phase A and Phase B are empty specs).
+medalg = "*"
+
+[[pins]]
+meddb_common = { path = "../../crates/meddb_common" }
+meddb_csv = { path = "../../crates/meddb_csv" }
+medalg = { path = "../../deps/medalg" }

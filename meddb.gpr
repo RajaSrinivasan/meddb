@@ -11,6 +11,7 @@ aggregate project Meddb is
       "tools/meddb-xdf/meddb_xdf.gpr",
       "tools/meddb-acq/meddb_acq.gpr",
       "tools/meddb-fif/meddb_fif.gpr",
+      "tools/meddb-markers/meddb_markers.gpr",
       "tests/test_common.gpr",
       "tests/test_csv.gpr",
       "tests/test_xdf.gpr",

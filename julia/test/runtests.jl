@@ -115,9 +115,95 @@ end
     end
 
     @testset "parse_plot_args --layout" begin
-        args = parse_plot_args(["in.scp", "out.html", "--layout", "ecg12", "--duration", "5"])
+        args = parse_plot_args(["in.scp", "out.html", "--layout", "ecg12", "--duration", "5",
+                                "--markers", "marks.json"])
         @test args.layout == :ecg12
         @test args.duration == 5.0
+        @test args.markers == "marks.json"
+        @test isempty(args.extra)
         @test_throws ErrorException parse_plot_args(["a", "b", "--layout", "grid"])
+        @test_throws ErrorException parse_plot_args(["a", "b", "--markers"])
+    end
+
+    @testset "marker channel matching" begin
+        rec = synthetic_recording(; n=1000)
+        @test MeddbPlots.match_channels(rec, "I") == [1]
+        @test MeddbPlots.match_channels(rec, "i") == [1]
+        @test MeddbPlots.match_channels(rec, "II") == [2]
+        @test MeddbPlots.match_channels(rec, "MDC_ECG_LEAD_II") == [2]
+        @test MeddbPlots.match_channels(rec, "ABP") == Int[]
+        @test MeddbPlots.match_channels(rec, "") == Int[]
+        xdf = MeddbPlots.Recording(
+            "x", "xdf", "", 1.0, 0.0, [0.0, 0.1],
+            [MeddbPlots.Channel("Muse EEG/TP9", "uV", 256.0, [1.0, 2.0])],
+            MeddbPlots.Annotation[],
+        )
+        @test MeddbPlots.match_channels(xdf, "TP9") == [1]
+        @test MeddbPlots.match_channels(xdf, "Muse EEG/TP9") == [1]
+        @test MeddbPlots.match_channels(xdf, "TP10") == Int[]
+        dup = MeddbPlots.Recording(
+            "h", "hdf5", "", 1.0, 0.0, [0.0, 0.1],
+            [MeddbPlots.Channel("ECG@200Hz", "mV", 200.0, [1.0, 2.0]),
+             MeddbPlots.Channel("ECG@500Hz", "mV", 500.0, [1.0, 2.0]),
+             MeddbPlots.Channel("PPG", "", 125.0, [1.0, 2.0])],
+            MeddbPlots.Annotation[],
+        )
+        @test MeddbPlots.match_channels(dup, "ECG") == [1, 2]
+        @test MeddbPlots.match_channels(dup, "ECG@500Hz") == [2]
+        @test MeddbPlots.match_channels(dup, "PPG") == [3]
+    end
+
+    @testset "marker file" begin
+        fixture = joinpath(@__DIR__, "..", "..", "tests", "fixtures", "overlays", "markers.json")
+        ov = load_overlays(fixture)
+        @test ov.source == "overlay-fixture"
+        @test ov.quality == "degraded"
+        @test ov.sampling_rate_hz == 125.0
+        @test any(n -> occursin("dicrotic notch not available", n), ov.notes)
+        @test !any(m -> m.kind == "dicrotic", ov.markers)
+        @test any(m -> m.kind == "systolic" && m.y == 128.0, ov.markers)
+        @test any(m -> m.kind == "r_peak" && m.channel == "I" && m.y === nothing, ov.markers)
+        @test ov.series[1].name == "HR"
+        @test ov.series[1].t_s == [0.35, 1.23]
+        @test ov.bands[1].label == "AF"
+        @test ov.bands[1].kind == "af"
+        mktempdir() do dir
+            bad = joinpath(dir, "bad.json")
+            open(bad, "w") do io
+                write(io, "{\"markers\":[{\"kind\":\"r_peak\"}]}")
+            end
+            @test_throws ErrorException load_overlays(bad)
+            open(bad, "w") do io
+                write(io, "[]")
+            end
+            @test_throws ErrorException load_overlays(bad)
+        end
+    end
+
+    @testset "overlay HTML" begin
+        rec = synthetic_recording(; n=1000)
+        fixture = joinpath(@__DIR__, "..", "..", "tests", "fixtures", "overlays", "markers.json")
+        mktempdir() do dir
+            out = joinpath(dir, "overlay.html")
+            plot_recording(rec; outfile=out, overlays=load_overlays(fixture), layout=:stacked)
+            html = read(out, String)
+            @test occursin("function overlayMarkerTraces", html)
+            @test occursin("function kindStyle", html)
+            @test occursin("dicrotic notch not available: fs=125 Hz, low confidence", html)
+            @test occursin("<!-- overlay-bound: I | II -->", html)
+            @test occursin(" ABP ", html)
+            @test occursin("\"kind\":\"r_peak\"", html)
+            @test occursin("\"kind\":\"systolic\"", html)
+            @test occursin("\"name\":\"HR\"", html)
+            @test occursin("\"label\":\"AF\"", html)
+            @test !occursin("\"kind\":\"dicrotic\"", html)
+            # I and II are bound (0-based indexes). ABP is present and unbound.
+            @test occursin("\"channel\":\"I\"", html)
+            @test occursin("\"channels\":[0]", html)
+            @test occursin("\"channel\":\"II\"", html)
+            @test occursin("\"channels\":[1]", html)
+            @test occursin("\"channel\":\"ABP\"", html)
+            @test occursin("\"channels\":[]", html)
+        end
     end
 end

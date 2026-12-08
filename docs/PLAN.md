@@ -59,17 +59,33 @@ aECG samples against the XML digits.
 1. Pin `medalg` from meddb (Alire path pin until the crate is on the
    index, then a version pin). Do not vendor a second copy under
    `crates/meddb_algorithms`.
+   Status: `scripts/fetch_medalg.sh` checks out commit `5746ecb6` into
+   `deps/medalg` (gitignored). The root manifest and `tools/meddb-markers`
+   path-pin that checkout. The pin is the skeleton (`Medalg.Tree_Version`
+   only). Move the pin when Phase A / Phase B land, then to a version pin
+   once medalg is published.
 2. Implement the marker hook in `MeddbPlots`: `plot_recording(..., overlays=)`
    and `--markers FILE` on the format scripts. The contract is in
    `julia/overlays/README.md` (schema owned by medalg `plots/README.md`).
+   Status: done. CI plots one recording of every format with
+   `tests/fixtures/overlays/markers.json`.
 3. A later CLI or small tool can run a medalg detector on an exported
    channel and write the marker file.
+   Status: `meddb-markers` loads an export channel and links the pin.
+   It does not write a marker file. Phase A (`Medalg.Common` fs gate) and
+   Phase B (`Medalg.ECG`, `Medalg.Hemodynamics.ABP`) are empty specs on
+   this pin, so the tool prints `TODO(medalg Phase A)` / `TODO(medalg Phase B)`
+   and `markers: not-written`.
 4. Respect medalg's sampling-rate gate: a dicrotic notch that was not
    returned (CHARIS 50 Hz, or a low-confidence 125 Hz beat) must not be
    drawn. Quality `notes` may appear in the plot status line.
+   Status: the plot draws only markers present in the file and shows
+   `notes` in the header and the status line. It does not invent a notch.
 5. Integration tests: export a short slpdb / Fantasia / PTT-PPG / CHARIS
    window from a meddb CLI, run the corresponding medalg first-wave
    detector when it exists, and open the HTML with overlays.
+   Status: deferred until medalg Phase B detectors exist. The CI overlay
+   smoke uses the fixture file, not a detector.
 
 Details of algorithms, fs gates, and phases live in medalg's `PLAN.md`,
 not here.
@@ -82,6 +98,9 @@ not here.
 - BDF HTML plot from the committed fixture (done).
 - When medalg is pinned, a job (or a step) should build the pin and, once
   detectors exist, smoke one overlay plot.
+  Status: CI fetches the pin, `gprbuild` builds it through `meddb-markers`,
+  and every format plot is smoked with the marker fixture. A detector smoke
+  waits on Phase B.
 - Phase 4 crates join the aggregate `meddb.gpr` and the CLI smoke script
   the same way SCP and aECG did.
 

@@ -6,4 +6,14 @@ authors = ["RajaSrinivasan"]
 maintainers = ["RajaSrinivasan <11705140+RajaSrinivasan@users.noreply.github.com>"]
 tags = ["ecg", "wfdb", "edf", "hdf5", "matlab", "scp", "aecg", "csv", "eeglab", "xdf", "acqknowledge", "fif", "meg", "medical"]
 website = "https://github.com/RajaSrinivasan/meddb"
-executables = ["meddb-wfdb", "meddb-edf", "meddb-mat", "meddb-hdf5", "meddb-scp", "meddb-aecg", "meddb-csv", "meddb-eeglab", "meddb-xdf", "meddb-acq", "meddb-fif", "test_common", "test_csv", "test_xdf", "test_acq", "test_fif"]
+executables = ["meddb-wfdb", "meddb-edf", "meddb-mat", "meddb-hdf5", "meddb-scp", "meddb-aecg", "meddb-csv", "meddb-eeglab", "meddb-xdf", "meddb-acq", "meddb-fif", "meddb-markers", "test_common", "test_csv", "test_xdf", "test_acq", "test_fif"]
+
+# medalg is not on the Alire index. scripts/fetch_medalg.sh checks out commit
+# 5746ecb6ad7a749fe425b9d8acfa033f868cf491 into deps/medalg (not vendored).
+# That pin is the skeleton: Tree_Version only. Switch this to a version pin
+# once a real medalg release is published.
+[[depends-on]]
+medalg = "*"
+
+[[pins]]
+medalg = { path = "deps/medalg" }

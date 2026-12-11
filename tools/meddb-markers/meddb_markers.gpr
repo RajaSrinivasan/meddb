@@ -1,0 +1,21 @@
+with "../../crates/meddb_common/meddb_common.gpr";
+with "../../crates/meddb_csv/meddb_csv.gpr";
+with "../../deps/medalg/medalg.gpr";
+
+project Meddb_Markers_App is
+
+   for Main use ("meddb_markers.adb");
+   for Source_Dirs use ("src");
+   for Object_Dir use "obj";
+   for Exec_Dir use "../../bin";
+   for Create_Missing_Dirs use "True";
+
+   package Builder is
+      for Executable ("meddb_markers.adb") use "meddb-markers";
+   end Builder;
+
+   package Compiler is
+      for Default_Switches ("Ada") use ("-g", "-O2", "-gnat2012", "-gnatwa");
+   end Compiler;
+
+end Meddb_Markers_App;

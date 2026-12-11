@@ -47,13 +47,20 @@ Each format script calls the matching Ada CLI, then `MeddbPlots.plot_recording`.
 
 `load_export(prefix)` and `plot_recording(rec; outfile)` are the stable API. A format-specific script should export normalized CSV/JSON and call those two functions rather than parsing the native file in Julia.
 
-## Planned algorithm overlays
+## Algorithm overlays
 
-`plot_recording` will gain an optional `overlays` argument so detections
-from [medalg](https://github.com/RajaSrinivasan/medalg) (R-peaks, ABP
-onset, systolic and diastolic marks, an optional dicrotic notch, HRV
-beats, quality notes) can be drawn on the same format HTML plots. Format
-scripts will accept `--markers FILE`. See [`overlays/README.md`](overlays/README.md).
-Markers that medalg's sampling-rate gate returned as "not available" are
-omitted and can be mentioned in the status line. This hook is not
-implemented yet.
+`plot_recording(rec; overlays=load_overlays(path))` draws a medalg marker
+file on the same format HTML plots. Every format script accepts
+`--markers FILE`. See [`overlays/README.md`](overlays/README.md).
+
+```bash
+julia --project=julia julia/scripts/plot_wfdb.jl data/wfdb/mitdb/100 out/mitdb100.html \
+  --markers tests/fixtures/overlays/markers.json
+```
+
+Marks are drawn on the channel they name (stacked view and 12-lead paper).
+A dicrotic notch that is not in `markers` is not drawn. `quality` and
+`notes` show in the header and the status line. `meddb-markers` will run a
+medalg detector and write this file once Phase A and Phase B exist in the
+pinned crate; until then it reads the export and writes nothing.
+

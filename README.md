@@ -6,7 +6,7 @@ Phase 0–2 covers the shared model and the formats that have open PhysioNet sam
 
 DICOM Waveform (issue #6) was descoped and is not implemented. There is no `meddb_dicom` crate.
 
-Algorithms live in the sibling library [medalg](https://github.com/RajaSrinivasan/medalg), not in this repository. Remaining meddb work (Phase 4 formats, plot gaps, and the medalg overlay hook) is listed in [`docs/PLAN.md`](docs/PLAN.md).
+Algorithms live in the sibling library [medalg](https://github.com/RajaSrinivasan/medalg), not in this repository. `scripts/fetch_medalg.sh` checks out the pinned commit into `deps/medalg`. Format plots take `--markers FILE` and draw that file on the matching channels; see [`julia/overlays/README.md`](julia/overlays/README.md). `meddb-markers` is the Ada hook that will run a detector once medalg Phase A and Phase B exist. Remaining work is listed in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Layout
 
@@ -27,7 +27,9 @@ Algorithms live in the sibling library [medalg](https://github.com/RajaSrinivasa
 | `crates/meddb_fif` | FIF (Neuromag / MNE) continuous raw reader, `.fif` and `.fif.gz`, split files. Pure Ada plus `meddb_zlib` |
 | `crates/meddb_zlib` | Thin binding to the system zlib (`uncompress`, gzip file reads) |
 | `tools/meddb-*` | CLIs: `meddb-wfdb`, `meddb-edf`, `meddb-mat`, `meddb-hdf5`, `meddb-scp`, `meddb-aecg`, `meddb-csv`, `meddb-eeglab`, `meddb-xdf`, `meddb-acq`, `meddb-fif` |
-| `julia/` | `MeddbPlots` HTML plotter. Planned algorithm overlays: `julia/overlays/` |
+| `julia/` | `MeddbPlots` HTML plotter. Algorithm overlays: `julia/overlays/` (`--markers FILE`) |
+| `tools/meddb-markers` | Reads an export channel and will run a medalg detector. The pinned skeleton has no detectors yet, so it writes no marker file |
+| `deps/medalg` | Path pin of [medalg](https://github.com/RajaSrinivasan/medalg), created by `scripts/fetch_medalg.sh` (not vendored) |
 | `docs/PLAN.md` | Remaining meddb work: Phase 4, plot gaps, medalg integration, CI |
 | `scripts/download_*.sh` | Pinned sample downloads and SHA-256 checks |
 | `data/` | Gitignored recordings. Checksums and this README's sibling `data/README.md` are tracked |
@@ -40,6 +42,7 @@ Ubuntu packages: `gnat`, `gprbuild`, `libhdf5-dev`, `libmatio-dev`, `libbiosig-d
 
 ```bash
 ./scripts/bootstrap_deps.sh    # libwfdb 10.7.0, EDFlib, and libbiosig
+./scripts/fetch_medalg.sh      # pinned medalg checkout in deps/medalg
 alr toolchain --select gnat_external
 alr toolchain --select gprbuild=18.0
 alr build                      # or: gprbuild -p -P meddb.gpr

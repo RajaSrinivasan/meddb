@@ -30,6 +30,8 @@ julia/vendor/
 
 # Local dependency builds
 third_party/
+# medalg checkout from scripts/fetch_medalg.sh (path pin, not vendored)
+deps/
 /tmp/
 data/**/*.csv
 data/**/*.txt

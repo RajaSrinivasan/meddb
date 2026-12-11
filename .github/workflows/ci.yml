@@ -34,6 +34,12 @@ jobs:
           mkdir -p ci-logs
           ./scripts/bootstrap_deps.sh 2>&1 | tee ci-logs/bootstrap_deps.log
 
+      - name: Fetch pinned medalg
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          ./scripts/fetch_medalg.sh 2>&1 | tee ci-logs/fetch_medalg.log
+
       - name: Build
         run: |
           set -o pipefail
@@ -51,10 +57,13 @@ jobs:
           ./bin/test_acq 2>&1 | tee ci-logs/test_acq.log
           ./bin/test_fif 2>&1 | tee ci-logs/test_fif.log
           julia --project=julia julia/test/runtests.jl 2>&1 | tee ci-logs/julia-runtests.log
-          julia --project=julia julia/scripts/plot_synthetic.jl /tmp/synthetic.html 2>&1 | tee ci-logs/plot_synthetic.log
+          julia --project=julia julia/scripts/plot_synthetic.jl /tmp/synthetic.html --markers tests/fixtures/overlays/markers.json 2>&1 | tee ci-logs/plot_synthetic.log
           test -s /tmp/synthetic.html
           grep -q "Plotly.newPlot" /tmp/synthetic.html
           grep -q "function decimate" /tmp/synthetic.html
+          grep -q "function overlayMarkerTraces" /tmp/synthetic.html
+          ./bin/meddb-markers --version 2>&1 | tee ci-logs/meddb-markers-version.log
+          grep -q "0.1.0-dev" ci-logs/meddb-markers-version.log
 
       - name: Download quick samples and smoke the CLIs
         run: |
@@ -72,23 +81,24 @@ jobs:
           ./scripts/download_acq.sh 2>&1 | tee ci-logs/download_acq.log
           ./scripts/download_fif.sh 2>&1 | tee ci-logs/download_fif.log
           ./tests/smoke.sh 2>&1 | tee ci-logs/smoke.log
-          julia --project=julia julia/scripts/plot_wfdb.jl data/wfdb/mitdb/100 /tmp/mitdb100.html 2>&1 | tee ci-logs/plot_wfdb.log
-          julia --project=julia julia/scripts/plot_edf.jl data/edf/sleep-edfx/SC4001E0-PSG.edf /tmp/psg.html 2>&1 | tee ci-logs/plot_edf.log
-          julia --project=julia julia/scripts/plot_mat.jl data/mat/cpsc/A0001.mat /tmp/A0001.html 2>&1 | tee ci-logs/plot_mat.log
-          julia --project=julia julia/scripts/plot_hdf5.jl data/hdf5/heartcycle/CH07_59146237_s0000029.h5 /tmp/heartcycle.html 2>&1 | tee ci-logs/plot_hdf5.log
-          julia --project=julia julia/scripts/plot_scp.jl data/scp/hannover/PFE105.scp /tmp/scp.html 2>&1 | tee ci-logs/plot_scp.log
-          julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml /tmp/aecg.html 2>&1 | tee ci-logs/plot_aecg.log
-          julia --project=julia julia/scripts/plot_edf.jl tests/fixtures/synthetic.bdf /tmp/bdf.html 2>&1 | tee ci-logs/plot_bdf.log
-          julia --project=julia julia/scripts/plot_csv.jl data/csv/neurokit/ecg_1000hz.csv /tmp/csv.html --rate 1000 2>&1 | tee ci-logs/plot_csv.log
-          julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.txt /tmp/opensignals.html 2>&1 | tee ci-logs/plot_opensignals.log
-          julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set /tmp/eeglab.html 2>&1 | tee ci-logs/plot_eeglab.log
-          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/minimal.xdf /tmp/xdf_minimal.html 2>&1 | tee ci-logs/plot_xdf_minimal.log
-          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf /tmp/xdf_nk.html 2>&1 | tee ci-logs/plot_xdf_nk.log
-          julia --project=julia julia/scripts/plot_acq.jl data/acq/physio-4.4.0-c.acq /tmp/acq_physio.html 2>&1 | tee ci-logs/plot_acq_physio.log
-          julia --project=julia julia/scripts/plot_acq.jl data/acq/acqnowledge.acq /tmp/acq_nk.html --duration 20 2>&1 | tee ci-logs/plot_acq_nk.log
-          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif /tmp/fif_test_raw.html 2>&1 | tee ci-logs/plot_fif_test_raw.log
-          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif.gz /tmp/fif_test_raw_gz.html --duration 2 2>&1 | tee ci-logs/plot_fif_test_raw_gz.log
-          julia --project=julia julia/scripts/plot_fif.jl data/fif/eeg_resting_8min_300hz.fif /tmp/fif_nk.html 2>&1 | tee ci-logs/plot_fif_nk.log
+          MARKERS=tests/fixtures/overlays/markers.json
+          julia --project=julia julia/scripts/plot_wfdb.jl data/wfdb/mitdb/100 /tmp/mitdb100.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_wfdb.log
+          julia --project=julia julia/scripts/plot_edf.jl data/edf/sleep-edfx/SC4001E0-PSG.edf /tmp/psg.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_edf.log
+          julia --project=julia julia/scripts/plot_mat.jl data/mat/cpsc/A0001.mat /tmp/A0001.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_mat.log
+          julia --project=julia julia/scripts/plot_hdf5.jl data/hdf5/heartcycle/CH07_59146237_s0000029.h5 /tmp/heartcycle.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_hdf5.log
+          julia --project=julia julia/scripts/plot_scp.jl data/scp/hannover/PFE105.scp /tmp/scp.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_scp.log
+          julia --project=julia julia/scripts/plot_aecg.jl data/aecg/Example-aECG.xml /tmp/aecg.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_aecg.log
+          julia --project=julia julia/scripts/plot_edf.jl tests/fixtures/synthetic.bdf /tmp/bdf.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_bdf.log
+          julia --project=julia julia/scripts/plot_csv.jl data/csv/neurokit/ecg_1000hz.csv /tmp/csv.html --rate 1000 --markers "$MARKERS" 2>&1 | tee ci-logs/plot_csv.log
+          julia --project=julia julia/scripts/plot_csv.jl data/csv/opensignals/SampleECG.txt /tmp/opensignals.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_opensignals.log
+          julia --project=julia julia/scripts/plot_eeglab.jl data/eeglab/eeglab_data.set /tmp/eeglab.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_eeglab.log
+          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/minimal.xdf /tmp/xdf_minimal.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_xdf_minimal.log
+          julia --project=julia julia/scripts/plot_xdf.jl data/xdf/labstreaminglayer.xdf /tmp/xdf_nk.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_xdf_nk.log
+          julia --project=julia julia/scripts/plot_acq.jl data/acq/physio-4.4.0-c.acq /tmp/acq_physio.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_acq_physio.log
+          julia --project=julia julia/scripts/plot_acq.jl data/acq/acqnowledge.acq /tmp/acq_nk.html --duration 20 --markers "$MARKERS" 2>&1 | tee ci-logs/plot_acq_nk.log
+          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif /tmp/fif_test_raw.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_fif_test_raw.log
+          julia --project=julia julia/scripts/plot_fif.jl data/fif/test_raw.fif.gz /tmp/fif_test_raw_gz.html --duration 2 --markers "$MARKERS" 2>&1 | tee ci-logs/plot_fif_test_raw_gz.log
+          julia --project=julia julia/scripts/plot_fif.jl data/fif/eeg_resting_8min_300hz.fif /tmp/fif_nk.html --markers "$MARKERS" 2>&1 | tee ci-logs/plot_fif_nk.log
           for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html /tmp/xdf_minimal.html /tmp/xdf_nk.html /tmp/acq_physio.html /tmp/acq_nk.html /tmp/fif_test_raw.html /tmp/fif_test_raw_gz.html /tmp/fif_nk.html; do
             test -s "$f"
             grep -q "Plotly.newPlot" "$f"
@@ -133,6 +143,42 @@ jobs:
           grep -q '"description":"stim event, sample' /tmp/fif_test_raw.html
           grep -q '"label":"Sync(1)"' /tmp/fif_nk.html
           if grep -q '"hidden":true' /tmp/fif_nk.html; then echo "EEG-only file has hidden channels"; exit 1; fi
+          # Algorithm-marker overlay: one fixture, every format. A bound name is
+          # a channel of that recording the marker actually landed on. The
+          # fixture deliberately has no "dicrotic" marker; the fs-gate note is
+          # still shown.
+          assert_bound() {
+            local file="$1" name="$2" line
+            line=$(grep -o '<!-- overlay-bound:.*-->' "$file" | head -1)
+            line=${line#<!-- overlay-bound:}
+            line=${line%-->}
+            case "|${line}|" in
+              *"| ${name} |"*) ;;
+              *) echo "$name not bound in $file (overlay-bound:${line})" >&2; exit 1 ;;
+            esac
+          }
+          for f in /tmp/mitdb100.html /tmp/psg.html /tmp/A0001.html /tmp/heartcycle.html /tmp/scp.html /tmp/aecg.html /tmp/bdf.html /tmp/csv.html /tmp/opensignals.html /tmp/eeglab.html /tmp/xdf_minimal.html /tmp/xdf_nk.html /tmp/acq_physio.html /tmp/acq_nk.html /tmp/fif_test_raw.html /tmp/fif_test_raw_gz.html /tmp/fif_nk.html; do
+            grep -q "function overlayMarkerTraces" "$f"
+            grep -q "dicrotic notch not available: fs=125 Hz, low confidence" "$f"
+            if grep -q '"kind":"dicrotic"' "$f"; then echo "dicrotic marker invented in $f"; exit 1; fi
+          done
+          assert_bound /tmp/mitdb100.html "MLII"
+          assert_bound /tmp/psg.html "EEG Fpz-Cz"
+          assert_bound /tmp/A0001.html "I"
+          assert_bound /tmp/heartcycle.html "ECG@500Hz"
+          assert_bound /tmp/scp.html "I"
+          assert_bound /tmp/aecg.html "I"
+          assert_bound /tmp/bdf.html "Fp1"
+          assert_bound /tmp/csv.html "ECG"
+          assert_bound /tmp/opensignals.html "A2"
+          assert_bound /tmp/eeglab.html "FPz"
+          assert_bound /tmp/xdf_minimal.html "SendDataC/ch1"
+          assert_bound /tmp/xdf_nk.html "Muse EEG/TP9"
+          assert_bound /tmp/acq_physio.html "EKG - ERS100C"
+          assert_bound /tmp/acq_nk.html "ECG A, X, ECG2-R"
+          assert_bound /tmp/fif_test_raw.html "EEG 001"
+          assert_bound /tmp/fif_test_raw_gz.html "EEG 001"
+          assert_bound /tmp/fif_nk.html "FP1"
 
       - name: EEGLAB fixtures regenerate with this matio
         run: |
